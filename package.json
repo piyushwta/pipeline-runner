@@ -2,7 +2,7 @@
   "name": "pipeline-runner",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": { "node": ">=22.19" },
   "workspaces": ["server", "web"],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces",
