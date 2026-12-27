@@ -1,13 +1,14 @@
 services:
   api:
-    build: { context: ., target: runtime }
+    build: &build { context: ., target: runtime }
     image: pipeline-runner
     init: true
     environment: &env
       MONGO_URL: mongodb://mongo:27017/pipelines
       REDIS_URL: redis://redis:6379
       SEED_DEMO: 'true'
-    ports: ['${PORT:-3000}:3000']
+    # Local only: there is no login, and HTTP tasks can reach the internal network.
+    ports: ['127.0.0.1:${PORT:-3000}:3000']
     depends_on: &stores
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -19,11 +20,13 @@ services:
     restart: unless-stopped
 
   worker:
+    build: *build
     image: pipeline-runner
     init: true
     command: ['node', 'server/src/worker.ts']
+    # Lets running tasks finish on shutdown. Longer ones are recovered like a crash.
+    stop_grace_period: 60s
     environment: *env
-    # Waiting for the API also means the shared image has been built.
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped
