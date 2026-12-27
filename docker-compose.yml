@@ -4,10 +4,22 @@ services:
     image: pipeline-runner
     init: true
     environment: &env
-      MONGO_URL: mongodb://mongo:27017/pipelines
+      MONGO_URL: mongodb://mongo:27017/pipeline-runner
       REDIS_URL: redis://redis:6379
-      SEED_DEMO: 'true'
-    # Local only: there is no login, and HTTP tasks can reach the internal network.
+      # Values come from .env if it exists. See .env.example.
+      SMTP_HOST: ${SMTP_HOST:-mail}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-QuickBite <orders@quickbite.example>}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_WEBHOOK_TOKEN: ${DEMO_WEBHOOK_TOKEN:-quickbite-demo-orders}
+      DEMO_SHOP_URL: http://shop:4000
+      DEMO_SHOP_PUBLIC_URL: http://localhost:${SHOP_PORT:-4000}
+      HTTP_ALLOWED_PRIVATE_HOSTS: shop
+    # Local only. Put a proxy with HTTPS in front to serve it to others.
     ports: ['127.0.0.1:${PORT:-3000}:3000']
     depends_on: &stores
       mongo: { condition: service_healthy }
@@ -29,6 +41,26 @@ services:
     environment: *env
     depends_on:
       api: { condition: service_healthy }
+    restart: unless-stopped
+
+  # A pretend food website, plus the payment, kitchen and rider companies.
+  shop:
+    build: *build
+    image: pipeline-runner
+    init: true
+    command: ['node', 'demo-shop/server.ts']
+    environment:
+      PORT: 4000
+      WEBHOOK_URL: http://api:3000/api/hooks/${DEMO_WEBHOOK_TOKEN:-quickbite-demo-orders}
+      RUNNER_URL: http://localhost:${PORT:-3000}
+      INBOX_URL: http://localhost:${INBOX_PORT:-8025}
+    ports: ['127.0.0.1:${SHOP_PORT:-4000}:4000']
+    restart: unless-stopped
+
+  # Catches every email the pipelines send and shows it at http://localhost:8025.
+  mail:
+    image: axllent/mailpit:v1.35
+    ports: ['127.0.0.1:${INBOX_PORT:-8025}:8025']
     restart: unless-stopped
 
   mongo:

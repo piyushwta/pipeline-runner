@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>QuickBite (demo shop)</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #fffaf2; color: #2a1d10; font: 16px/1.5 system-ui, sans-serif; }
+      header { padding: 16px 24px; background: #b3330f; color: #fff; }
+      header strong { font-size: 20px; }
+      main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 32px; max-width: 960px; margin: 0 auto; padding: 28px 24px; }
+      h1, h2 { margin: 0 0 16px; font-size: 20px; }
+      label { display: block; margin-bottom: 14px; font-size: 14px; color: #6b5842; }
+      input, select { display: block; width: 100%; height: 40px; margin-top: 4px; padding: 0 10px; border: 1px solid #d9c9b4; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+      button { width: 100%; height: 44px; border: 0; border-radius: 6px; background: #b3330f; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+      button:disabled { opacity: 0.6; }
+      :focus-visible { outline: 2px solid #b3330f; outline-offset: 2px; }
+      ol { margin: 0 0 20px; padding-left: 22px; }
+      li { margin-bottom: 8px; }
+      .hint { color: #6b5842; font-size: 14px; }
+      a { color: #b3330f; }
+      #links:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+    </style>
+  </head>
+  <body>
+    <header><strong>QuickBite</strong> · demo food website</header>
+    <main>
+      <form id="form">
+        <h1>Order food</h1>
+        <label>
+          Dish
+          <select name="item">
+            <option value="Masala dosa" data-price="120">Masala dosa, Rs 120</option>
+            <option value="Veg biryani" data-price="220">Veg biryani, Rs 220</option>
+            <option value="Paneer roll" data-price="150">Paneer roll, Rs 150</option>
+          </select>
+        </label>
+        <label>Your name <input name="name" value="Asha" required maxlength="60" /></label>
+        <label>Email <input name="email" type="email" value="asha@example.com" required /></label>
+        <label>
+          Card
+          <select name="card">
+            <option value="valid">Works</option>
+            <option value="declined">Bank declines it</option>
+          </select>
+        </label>
+        <label>
+          Delivery partners
+          <select name="riders">
+            <option value="available">Available</option>
+            <option value="busy">Busy on the first try</option>
+            <option value="none">Nobody available</option>
+          </select>
+        </label>
+        <button>Place order</button>
+      </form>
+      <section aria-live="polite">
+        <h2 id="title">What happens outside</h2>
+        <p class="hint" id="hint">Place an order. This list shows what each company did because of it.</p>
+        <ol id="log"></ol>
+        <div id="links" hidden>
+          <a id="run" target="_blank" rel="noopener">Watch it in Pipeline Runner</a>
+          <a id="inbox" target="_blank" rel="noopener">Open the customer's inbox</a>
+        </div>
+      </section>
+    </main>
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      let timer;
+
+      async function refresh(id) {
+        const response = await fetch(`/api/orders/${id}`);
+        if (!response.ok) return;
+        const order = await response.json();
+        $('log').replaceChildren(
+          ...order.log.map(({ text }) => Object.assign(document.createElement('li'), { textContent: text })),
+        );
+        $('run').href = order.runUrl;
+        $('inbox').href = order.inboxUrl;
+        $('links').hidden = order.runId === null;
+      }
+
+      $('form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.target;
+        const button = form.querySelector('button');
+        button.disabled = true;
+        clearInterval(timer);
+        $('log').replaceChildren();
+        $('links').hidden = true;
+        const price = Number(form.item.selectedOptions[0].dataset.price);
+        try {
+          const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), price }),
+          });
+          const body = await response.json();
+          if (!response.ok) throw new Error(body.error);
+          $('title').textContent = `Order ${body.id}`;
+          $('hint').textContent = 'What each company did because of your order:';
+          await refresh(body.id);
+          timer = setInterval(() => refresh(body.id).catch(() => {}), 1000);
+        } catch (error) {
+          $('hint').textContent = `The order could not be placed: ${error.message}`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

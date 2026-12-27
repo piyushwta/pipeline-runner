@@ -16,6 +16,7 @@ FROM base AS runtime
 ENV NODE_ENV=production
 RUN npm ci --omit=dev -w server
 COPY server/src server/src
+COPY demo-shop demo-shop
 COPY --from=dev /app/web/dist web/dist
 USER node
 EXPOSE 3000
