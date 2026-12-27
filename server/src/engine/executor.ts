@@ -33,13 +33,32 @@ export async function executeTask(engine: Engine, job: TaskJob): Promise<void> {
       ok: false,
       error: timeout.aborted ? `Timed out after ${task.timeoutMs} ms` : describeError(error),
     };
-  } finally {
-    finished.abort();
   }
 
-  const recorded = !leaseLost.signal.aborted && (await engine.finish(job.runId, job.taskId, owner, result));
+  // The lease is still being renewed here, so a database outage has a chance to pass.
+  const recorded = await recordResult(engine, job, owner, result, leaseLost.signal);
+  finished.abort();
   if (!recorded) log.warn('Lost the lease, so the result was dropped');
   else log.info({ result }, 'Task attempt finished');
+}
+
+/** Retries until the result is saved. Giving up early would report finished work as failed. */
+async function recordResult(
+  engine: Engine,
+  { runId, taskId }: TaskJob,
+  owner: string,
+  result: TaskResult,
+  leaseLost: AbortSignal,
+): Promise<boolean> {
+  while (!leaseLost.aborted) {
+    try {
+      return await engine.finish(runId, taskId, owner, result);
+    } catch (error) {
+      logger.warn({ err: error, runId, taskId }, 'Could not save the result, trying again');
+      await sleep(Math.min(1_000, engine.leaseMs / 10));
+    }
+  }
+  return false;
 }
 
 /** Renews the lease until the attempt finishes, and aborts it if the lease is lost. */

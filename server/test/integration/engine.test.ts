@@ -148,6 +148,21 @@ describe('recovery', () => {
     expect(statusesOf(run)).toEqual({ a: 'failed', b: 'skipped' });
   });
 
+  it('keeps a result that could not be saved at first', async () => {
+    const engine = h.createEngine();
+    const finish = engine.finish.bind(engine);
+    let failures = 3;
+    engine.finish = async (...args) => {
+      if (failures-- > 0) throw new Error('MongoDB is unreachable');
+      return finish(...args);
+    };
+    const pipeline = await h.createPipeline([simulate('a')]);
+    const { _id } = await engine.startRun(pipeline);
+    await executeTask(engine, { runId: _id, taskId: 'a', attempt: 1 });
+    const run = await h.waitForRun(_id);
+    expect(taskOf(run, 'a')).toMatchObject({ status: 'succeeded', attempt: 1 });
+  });
+
   it('runs a pipeline that was queued while Redis was down', async () => {
     const offline = h.createEngine({ enqueue: () => Promise.reject(new Error('Redis is down')) });
     const pipeline = await h.createPipeline([simulate('a'), simulate('b', ['a'])]);
