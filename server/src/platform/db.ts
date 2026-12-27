@@ -11,3 +11,6 @@ export async function connectDb(url: string): Promise<void> {
 }
 
 export const disconnectDb = (): Promise<void> => mongoose.disconnect();
+
+export const isDuplicateKey = (error: unknown): boolean =>
+  error instanceof mongoose.mongo.MongoServerError && error.code === 11_000;

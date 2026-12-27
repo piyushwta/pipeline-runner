@@ -11,7 +11,19 @@ const env = z
     /** How long a worker may be silent before its tasks are given up on. */
     LEASE_MS: z.coerce.number().int().min(300).default(15_000),
     RECONCILE_INTERVAL_MS: z.coerce.number().int().min(100).default(5_000),
-    SEED_DEMO: z.stringbool().default(false),
+    /** Send cookies over HTTPS only. Turn on wherever the app has a real domain. */
+    COOKIE_SECURE: z.stringbool().default(false),
+    SMTP_HOST: z.string().default('localhost'),
+    SMTP_PORT: z.coerce.number().int().default(1025),
+    SMTP_USER: z.string().default(''),
+    SMTP_PASS: z.string().default(''),
+    MAIL_FROM: z.string().default('Pipeline Runner <no-reply@pipeline-runner.example>'),
+    /** Internal hosts that HTTP tasks may call, separated by commas. All others are blocked. */
+    HTTP_ALLOWED_PRIVATE_HOSTS: z.string().default(''),
+    /** Adds the QuickBite demo workspace, which opens without a password. */
+    DEMO_MODE: z.stringbool().default(false),
+    DEMO_WEBHOOK_TOKEN: z.string().min(1).default('quickbite-demo-orders'),
+    DEMO_SHOP_URL: z.string().default('http://localhost:4000'),
   })
   .parse(process.env);
 
@@ -23,5 +35,14 @@ export const config = {
   workerConcurrency: env.WORKER_CONCURRENCY,
   leaseMs: env.LEASE_MS,
   reconcileIntervalMs: env.RECONCILE_INTERVAL_MS,
-  seedDemo: env.SEED_DEMO,
+  cookieSecure: env.COOKIE_SECURE,
+  smtp: {
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    user: env.SMTP_USER,
+    pass: env.SMTP_PASS,
+    from: env.MAIL_FROM,
+  },
+  allowedPrivateHosts: env.HTTP_ALLOWED_PRIVATE_HOSTS.split(',').map((host) => host.trim()).filter(Boolean),
+  demo: env.DEMO_MODE ? { webhookToken: env.DEMO_WEBHOOK_TOKEN, shopUrl: env.DEMO_SHOP_URL } : null,
 };
