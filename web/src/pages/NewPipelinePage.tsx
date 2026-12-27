@@ -163,7 +163,7 @@ function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: Task
           <input
             type="number"
             min={0.1}
-            max={600}
+            max={task.type === 'http' ? 240 : 600}
             step="any"
             required
             value={task.timeoutSeconds}

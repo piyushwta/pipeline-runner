@@ -32,8 +32,13 @@ export const newDraft = (): TaskDraft => ({
 
 /** Whether `from` depends on `target`, directly or through other tasks. */
 export function dependsOnTask(tasks: TaskDraft[], from: string, target: string): boolean {
-  const { dependsOn } = tasks.find(({ key }) => key === from)!;
-  return dependsOn.some((key) => key === target || dependsOnTask(tasks, key, target));
+  const dependencies = new Map(tasks.map(({ key, dependsOn }) => [key, dependsOn]));
+  // Adding to a Set while iterating it also visits the additions, each only once.
+  const reached = new Set(dependencies.get(from));
+  for (const key of reached) {
+    for (const next of dependencies.get(key) ?? []) reached.add(next);
+  }
+  return reached.has(target);
 }
 
 const FAIL_ATTEMPTS = { succeed: 0, flaky: 1, fail: 5 };
