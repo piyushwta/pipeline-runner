@@ -1,0 +1,12 @@
+{
+  "name": "pipeline-runner",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w server",
+    "build": "npm run build -w web"
+  }
+}

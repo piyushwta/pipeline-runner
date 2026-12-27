@@ -1,0 +1,89 @@
+/**
+ * The JSON shapes the API returns. The web app imports these types directly,
+ * so a change here that breaks the UI fails its type check.
+ */
+export type TaskStatus = 'pending' | 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped';
+export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+
+export interface SimulateConfig {
+  durationMs: number;
+  /** Fail this many attempts before succeeding. Set it to maxAttempts or more to always fail. */
+  failAttempts: number;
+}
+
+export interface HttpConfig {
+  method: 'GET' | 'POST';
+  url: string;
+}
+
+interface TaskBase {
+  id: string;
+  name: string;
+  dependsOn: string[];
+  maxAttempts: number;
+  timeoutMs: number;
+}
+
+export type TaskDefinition = TaskBase &
+  ({ type: 'simulate'; config: SimulateConfig } | { type: 'http'; config: HttpConfig });
+
+export interface AttemptDto {
+  number: number;
+  startedAt: string;
+  finishedAt: string;
+  error: string | null;
+}
+
+export type TaskRunDto = TaskDefinition & {
+  status: TaskStatus;
+  /** 1-based number of the current attempt, 0 until the task is first queued. */
+  attempt: number;
+  /** When a queued task may start. In the future while it waits to retry. */
+  availableAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+  output: string | null;
+  attempts: AttemptDto[];
+};
+
+export interface RunSummaryDto {
+  id: string;
+  pipelineId: string;
+  status: RunStatus;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  taskCounts: Record<TaskStatus, number>;
+}
+
+export interface RunDto extends Omit<RunSummaryDto, 'taskCounts'> {
+  pipelineName: string;
+  tasks: TaskRunDto[];
+}
+
+export interface PipelineDto {
+  id: string;
+  name: string;
+  tasks: TaskDefinition[];
+  createdAt: string;
+}
+
+export interface PipelineListItemDto {
+  id: string;
+  name: string;
+  taskCount: number;
+  createdAt: string;
+  latestRun: RunSummaryDto | null;
+}
+
+/** Sent over SSE. It says what changed, not what it changed to: clients refetch. */
+export interface RunChangedEvent {
+  runId: string;
+  pipelineId: string;
+}
+
+export interface ApiError {
+  error: string;
+  details?: { path: string; message: string }[];
+}
