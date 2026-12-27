@@ -31,14 +31,20 @@ export type TaskState = TaskDefinition & {
   finishedAt: Date | null;
   error: string | null;
   output: string | null;
+  result: string | null;
   lease: Lease | null;
   attempts: Attempt[];
 };
 
 export interface RunState {
   _id: string;
+  workspaceId: string;
   pipelineId: string;
   pipelineName: string;
+  triggeredBy: string;
+  input: string;
+  /** Two events with the same key start one run. */
+  idempotencyKey: string | null;
   status: RunStatus;
   tasks: TaskState[];
   createdAt: Date;
@@ -56,15 +62,24 @@ export function retryDelayMs(failedAttempt: number): number {
   return Math.min(RETRY_BASE_MS * 2 ** (failedAttempt - 1), RETRY_MAX_MS);
 }
 
+export interface RunTrigger {
+  triggeredBy: string;
+  input: string;
+  idempotencyKey: string | null;
+}
+
 export function createRun(
   id: string,
-  pipeline: { _id: string; name: string; tasks: TaskDefinition[] },
+  pipeline: { _id: string; workspaceId: string; name: string; tasks: TaskDefinition[] },
+  trigger: RunTrigger,
   now: Date,
 ): RunState {
   const run: RunState = {
     _id: id,
+    workspaceId: pipeline.workspaceId,
     pipelineId: pipeline._id,
     pipelineName: pipeline.name,
+    ...trigger,
     status: 'queued',
     tasks: pipeline.tasks.map((task) => ({
       ...task,
@@ -75,6 +90,7 @@ export function createRun(
       finishedAt: null,
       error: null,
       output: null,
+      result: null,
       lease: null,
       attempts: [],
     })),
@@ -116,7 +132,9 @@ export function renewLease(
   return true;
 }
 
-export type TaskResult = { ok: true; output: string } | { ok: false; error: string };
+export type TaskResult =
+  | { ok: true; output: string; result: string }
+  | { ok: false; error: string; retryable: boolean };
 
 /**
  * Records how an attempt ended and works out what follows from it. Only the
@@ -143,7 +161,7 @@ export function expireLeases(run: RunState, now: Date): boolean {
   if (expired.length === 0) return false;
   for (const task of expired) {
     const error = 'The worker running this task stopped responding';
-    endAttempt(task, { ok: false, error }, now);
+    endAttempt(task, { ok: false, error, retryable: true }, now);
   }
   settle(run, now);
   return true;
@@ -170,7 +188,8 @@ function endAttempt(task: TaskState, result: TaskResult, now: Date): void {
   if (result.ok) {
     task.status = 'succeeded';
     task.output = result.output.slice(0, MAX_MESSAGE_LENGTH);
-  } else if (task.attempt < task.maxAttempts) {
+    task.result = result.result;
+  } else if (result.retryable && task.attempt < task.maxAttempts) {
     // The last error stays visible while the task waits to retry.
     queueTask(task, new Date(now.getTime() + retryDelayMs(task.attempt)));
   } else {

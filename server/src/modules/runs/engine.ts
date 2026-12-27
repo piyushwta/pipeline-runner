@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { RunChangedEvent } from '../../contract.ts';
-import { newId } from '../../platform/db.ts';
+import { isDuplicateKey, newId } from '../../platform/db.ts';
 import { logger } from '../../platform/logger.ts';
+import type { WorkspaceEvent } from '../events/events.ts';
 import type { PipelineRecord } from '../pipelines/pipeline-model.ts';
-import type { TaskQueue } from './queue.ts';
+import type { TaskJob, TaskQueue } from './queue.ts';
 import { Runs } from './run-model.ts';
 import {
   claimTask,
@@ -12,6 +12,7 @@ import {
   finishTask,
   renewLease,
   type RunState,
+  type RunTrigger,
   type TaskResult,
   type TaskState,
 } from './state.ts';
@@ -20,7 +21,7 @@ const MAX_WRITE_ATTEMPTS = 100;
 
 interface EngineDeps {
   queue: TaskQueue;
-  publish: (event: RunChangedEvent) => Promise<void>;
+  publish: (event: WorkspaceEvent) => Promise<void>;
   leaseMs: number;
 }
 
@@ -42,19 +43,29 @@ export class Engine {
     return this.#deps.leaseMs;
   }
 
-  async startRun(pipeline: PipelineRecord): Promise<RunState> {
-    const run = createRun(newId(), pipeline, new Date());
-    await Runs.create(run);
+  /** Returns the existing run if this idempotency key already started one. */
+  async startRun(pipeline: PipelineRecord, trigger: RunTrigger): Promise<RunState> {
+    const run = createRun(newId(), pipeline, trigger, new Date());
+    try {
+      await Runs.create(run);
+    } catch (error) {
+      const { idempotencyKey } = trigger;
+      const existing =
+        isDuplicateKey(error) && idempotencyKey !== null
+          ? await Runs.findOne({ pipelineId: pipeline._id, idempotencyKey }).lean<RunState>()
+          : null;
+      if (existing) return existing;
+      throw error;
+    }
     await this.#announce(run, run.tasks.filter(isQueued));
     return run;
   }
 
-  /** Returns the claimed task, or null if this job is stale or a duplicate. */
-  async claim(job: { runId: string; taskId: string; attempt: number }, owner: string): Promise<TaskState | null> {
-    const run = await this.#transition(job.runId, (draft, now) =>
+  /** Returns the run with the task claimed, or null if this job is stale or a duplicate. */
+  async claim(job: TaskJob, owner: string): Promise<RunState | null> {
+    return this.#transition(job.runId, (draft, now) =>
       claimTask(draft, { ...job, owner, leaseMs: this.leaseMs }, now),
     );
-    return run?.tasks.find(({ id }) => id === job.taskId) ?? null;
   }
 
   /** Returns false if the lease was lost, in which case the worker must stop. */
@@ -128,7 +139,7 @@ export class Engine {
   async #announce(run: RunState, newlyQueued: TaskState[]): Promise<void> {
     const results = await Promise.allSettled([
       this.#deps.queue.enqueue(toJobs(run, newlyQueued)),
-      this.#deps.publish({ runId: run._id, pipelineId: run.pipelineId }),
+      this.#deps.publish({ workspaceId: run.workspaceId, runId: run._id, pipelineId: run.pipelineId }),
     ]);
     for (const result of results) {
       if (result.status === 'rejected') {

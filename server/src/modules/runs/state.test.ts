@@ -10,6 +10,7 @@ import {
 } from './state.ts';
 
 const LEASE_MS = 1_000;
+const trigger = { triggeredBy: 'Test', input: '{}', idempotencyKey: null };
 const at = (ms: number) => new Date(1_000_000 + ms);
 
 /** Builds a run from { taskId: dependencies }. */
@@ -27,7 +28,7 @@ function runOf(graph: Record<string, string[]>, overrides: Partial<TaskDefinitio
         ...overrides,
       }) as TaskDefinition,
   );
-  return createRun('run', { _id: 'pipeline', name: 'Pipeline', tasks }, at(0));
+  return createRun('run', { _id: 'pipeline', workspaceId: 'workspace', name: 'Pipeline', tasks }, trigger, at(0));
 }
 
 const statuses = (run: RunState) => Object.fromEntries(run.tasks.map((t) => [t.id, t.status]));
@@ -38,8 +39,10 @@ function claim(run: RunState, taskId: string, { owner = `${taskId}-owner`, ms = 
   return claimTask(run, { taskId, attempt, owner, leaseMs: LEASE_MS }, at(ms));
 }
 
-function finish(run: RunState, taskId: string, error?: string, ms = 10): boolean {
-  const result = error ? { ok: false as const, error } : { ok: true as const, output: 'ok' };
+function finish(run: RunState, taskId: string, error?: string, ms = 10, retryable = true): boolean {
+  const result = error
+    ? { ok: false as const, error, retryable }
+    : { ok: true as const, output: 'ok', result: '{}' };
   return finishTask(run, { taskId, owner: `${taskId}-owner`, result }, at(ms));
 }
 
@@ -121,6 +124,13 @@ describe('failure', () => {
     expect(find(run, 'a').status).toBe('failed');
     expect(find(run, 'a').attempts.map((a) => a.error)).toEqual(['first', 'second', 'third']);
     expect(run.status).toBe('failed');
+  });
+
+  it('does not retry a failure that cannot pass', () => {
+    const run = runOf({ a: [] }, { maxAttempts: 3 });
+    claim(run, 'a');
+    finish(run, 'a', 'Card declined', 10, false);
+    expect(find(run, 'a')).toMatchObject({ status: 'failed', attempt: 1 });
   });
 
   it('clears the error when a retry succeeds', () => {

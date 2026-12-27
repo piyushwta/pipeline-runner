@@ -1,4 +1,6 @@
 import { config } from './platform/config.ts';
+import { createHttpClient } from './modules/tasks/http-client.ts';
+import { createSmtpMailer } from './modules/tasks/mailer.ts';
 import { connectDb, disconnectDb } from './platform/db.ts';
 import { Engine } from './modules/runs/engine.ts';
 import { executeTask } from './modules/runs/executor.ts';
@@ -16,7 +18,8 @@ const engine = new Engine({
   publish: (event) => publishRunChanged(producer, event),
   leaseMs: config.leaseMs,
 });
-const worker = createTaskWorker(consumer, config.workerConcurrency, (job) => executeTask(engine, job));
+const services = { http: createHttpClient(config.allowedPrivateHosts), mailer: createSmtpMailer(config.smtp) };
+const worker = createTaskWorker(consumer, config.workerConcurrency, (job) => executeTask(engine, services, job));
 
 let stopping = false;
 let timer: NodeJS.Timeout;

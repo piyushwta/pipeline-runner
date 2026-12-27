@@ -66,9 +66,28 @@ describe('pipeline validation', () => {
     expect(errorsFor({ name: 'x', tasks: [http] })).toEqual([message]);
   });
 
-  it('caps HTTP timeouts below the limit built into fetch', () => {
-    const http = { ...task('a'), type: 'http', config: { url: 'https://example.com' }, timeoutMs: 600_000 };
-    expect(errorsFor({ name: 'x', tasks: [http] })).toHaveLength(1);
-    expect(errorsFor({ name: 'x', tasks: [{ ...task('a'), timeoutMs: 600_000 }] })).toEqual([]);
+  it('rejects bodies and sample events that are not JSON', () => {
+    const http = { ...task('a'), type: 'http', config: { url: 'https://example.com', body: '{oops' } };
+    expect(errorsFor({ name: 'x', tasks: [http] })).toEqual(['The body is not valid JSON']);
+    expect(errorsFor({ name: 'x', sampleInput: '[1]', tasks: [task('a')] })).toEqual([
+      'The sample event must be a JSON object',
+    ]);
+  });
+
+  it('allows a placeholder only for tasks that are sure to have finished', () => {
+    const email = (text: string, dependsOn: string[]) => ({
+      ...task('mail', dependsOn),
+      type: 'email',
+      config: { to: '{{input.email}}', subject: 'Hi', text },
+    });
+    const errors = (text: string, dependsOn: string[]) =>
+      errorsFor({ name: 'x', tasks: [task('pay'), task('cook', ['pay']), email(text, dependsOn)] });
+
+    expect(errors('{{tasks.pay.id}}', ['cook'])).toEqual([]);
+    expect(errors('{{tasks.pay.id}}', [])).toEqual(['{{tasks.pay.id}} needs this task to depend on "PAY"']);
+    expect(errors('{{tasks.nope.id}}', ['cook'])).toEqual(['{{tasks.nope.id}} refers to an unknown task "nope"']);
+    expect(errors('{{order.id}}', ['cook'])).toEqual([
+      '{{order.id}} must start with "input." or "tasks.<task id>."',
+    ]);
   });
 });

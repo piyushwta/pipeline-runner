@@ -17,8 +17,12 @@ const lease = new Schema({ owner: String, expiresAt: Date }, { _id: false });
 const runSchema = new Schema(
   {
     _id: { type: String, required: true },
+    workspaceId: { type: String, required: true },
     pipelineId: { type: String, required: true },
     pipelineName: { type: String, required: true },
+    triggeredBy: { type: String, required: true },
+    input: { type: String, required: true },
+    idempotencyKey: String,
     status: { type: String, required: true },
     tasks: [
       new Schema(
@@ -31,6 +35,7 @@ const runSchema = new Schema(
           finishedAt: Date,
           error: String,
           output: String,
+          result: String,
           lease,
           attempts: [attempt],
         },
@@ -46,5 +51,9 @@ const runSchema = new Schema(
 );
 runSchema.index({ pipelineId: 1, createdAt: -1 });
 runSchema.index({ status: 1 });
+runSchema.index(
+  { pipelineId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+);
 
 export const Runs = mongoose.model<RunState>('Run', runSchema as unknown as Schema<RunState>);

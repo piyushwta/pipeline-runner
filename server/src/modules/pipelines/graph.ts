@@ -34,3 +34,14 @@ export function findCycle(nodes: GraphNode[]): string[] | null {
   }
   return null;
 }
+
+/** Every task that must finish before this one, directly or through others. */
+export function findAncestors(nodes: GraphNode[], id: string): Set<string> {
+  const dependencies = new Map(nodes.map((node) => [node.id, node.dependsOn]));
+  // Adding to a Set while iterating it also visits the additions, each only once.
+  const ancestors = new Set(dependencies.get(id));
+  for (const ancestor of ancestors) {
+    for (const next of dependencies.get(ancestor) ?? []) ancestors.add(next);
+  }
+  return ancestors;
+}

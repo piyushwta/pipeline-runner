@@ -1,49 +1,37 @@
+import { randomBytes } from 'node:crypto';
 import { newId } from '../../platform/db.ts';
-import { pipelineInput } from '../pipelines/pipeline-input.ts';
-import { Pipelines } from '../pipelines/pipeline-model.ts';
+import { Users, Workspaces } from '../accounts/account-models.ts';
+import { hashPassword } from '../accounts/password.ts';
+import { createPipeline } from '../pipelines/pipeline-store.ts';
+import { foodOrderPipeline, newCustomerPipeline } from './demo-pipelines.ts';
 
-const simulate = (id: string, name: string, dependsOn: string[], durationMs: number, extra: object = {}) => {
-  const { failAttempts = 0, ...rest } = extra as { failAttempts?: number };
-  return { id, name, dependsOn, type: 'simulate', config: { durationMs, failAttempts }, ...rest };
-};
+const DEMO_EMAIL = 'demo@quickbite.example';
 
-const demos = [
-  {
-    name: 'Demo: failed tests block deploy',
-    tasks: [
-      simulate('build', 'Build', [], 2_000),
-      simulate('unit-tests', 'Unit tests', ['build'], 3_000, { failAttempts: 5 }),
-      simulate('lint', 'Lint', ['build'], 5_000),
-      simulate('deploy', 'Deploy', ['unit-tests', 'lint'], 2_000),
-      simulate('notify', 'Notify team', ['deploy'], 1_000),
-    ],
-  },
-  {
-    name: 'Demo: flaky upload recovers on retry',
-    tasks: [
-      simulate('extract', 'Extract', [], 2_000),
-      simulate('transform', 'Transform', ['extract'], 3_000),
-      simulate('upload', 'Upload', ['transform'], 1_500, { failAttempts: 2, maxAttempts: 3 }),
-      simulate('report', 'Report', ['upload'], 1_000),
-    ],
-  },
-  {
-    name: 'Demo: build, test in parallel, deploy',
-    tasks: [
-      simulate('build', 'Build', [], 3_000),
-      simulate('unit-tests', 'Unit tests', ['build'], 4_000),
-      simulate('lint', 'Lint', ['build'], 2_000),
-      simulate('e2e', 'End-to-end tests', ['build'], 6_000),
-      simulate('deploy', 'Deploy', ['unit-tests', 'lint', 'e2e'], 2_000),
-    ],
-  },
-];
+/** Gives a workspace two pipelines that work right away. */
+export async function addDemoPipelines(workspaceId: string, shopUrl: string, webhookToken?: string): Promise<void> {
+  await createPipeline(workspaceId, newCustomerPipeline());
+  await createPipeline(workspaceId, foodOrderPipeline(shopUrl), webhookToken);
+}
 
-/** Gives a first-time user something to run. Does nothing once any pipeline exists. */
-export async function seedDemoPipelines(): Promise<void> {
-  if (await Pipelines.exists({})) return;
-  const now = Date.now();
-  await Pipelines.create(
-    demos.map((demo, i) => ({ _id: newId(), createdAt: new Date(now + i), ...pipelineInput.parse(demo) })),
-  );
+/** Creates the QuickBite workspace on first start. Returns the id of its user. */
+export async function seedDemoWorkspace(demo: { shopUrl: string; webhookToken: string }): Promise<string> {
+  const existing = await Users.findOne({ email: DEMO_EMAIL }).lean();
+  if (existing) return existing._id;
+
+  const workspaceId = newId();
+  const userId = newId();
+  await Workspaces.create({ _id: workspaceId, name: 'QuickBite', createdAt: new Date() });
+  await addDemoPipelines(workspaceId, demo.shopUrl, demo.webhookToken);
+  // Last, so a crash half way leaves no user and the next start tries again.
+  await Users.create({
+    _id: userId,
+    workspaceId,
+    role: 'owner',
+    name: 'Demo owner',
+    email: DEMO_EMAIL,
+    // Nobody knows this password. The demo button is the only way in.
+    passwordHash: await hashPassword(randomBytes(32).toString('hex')),
+    createdAt: new Date(),
+  });
+  return userId;
 }

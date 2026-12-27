@@ -8,10 +8,11 @@ import { EventStream } from './modules/events/event-stream.ts';
 import { logger } from './platform/logger.ts';
 import { createTaskQueue } from './modules/runs/queue.ts';
 import { createConsumerConnection, createProducerConnection } from './platform/redis.ts';
-import { seedDemoPipelines } from './modules/demo/seed.ts';
+import { addDemoPipelines, seedDemoWorkspace } from './modules/demo/seed.ts';
 
 await connectDb(config.mongoUrl);
-if (config.seedDemo) await seedDemoPipelines();
+const { demo } = config;
+const demoUserId = demo && (await seedDemoWorkspace(demo));
 
 const producer = await createProducerConnection(config.redisUrl);
 const subscriber = createConsumerConnection(config.redisUrl);
@@ -24,7 +25,18 @@ const engine = new Engine({
   leaseMs: config.leaseMs,
 });
 const webRoot = fileURLToPath(new URL('../../web/dist', import.meta.url));
-const server = createApp({ engine, events, webRoot }).listen(config.port, (error) => {
+const app = createApp({
+  engine,
+  events,
+  redis: producer,
+  cookieSecure: config.cookieSecure,
+  demoUserId,
+  onWorkspaceCreated: async (workspaceId) => {
+    if (demo) await addDemoPipelines(workspaceId, demo.shopUrl);
+  },
+  webRoot,
+});
+const server = app.listen(config.port, (error) => {
   if (error) throw error;
   logger.info(`Listening on http://localhost:${config.port}`);
 });

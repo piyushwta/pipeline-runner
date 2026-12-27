@@ -1,18 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logger } from '../../platform/logger.ts';
-import type { TaskJob } from './queue.ts';
+import { PermanentError } from '../tasks/errors.ts';
+import { runTask, type TaskServices } from '../tasks/run-task.ts';
+import type { TemplateData } from '../tasks/template.ts';
 import type { Engine } from './engine.ts';
-import { runHandler } from '../tasks/handlers.ts';
-import type { TaskResult } from './state.ts';
+import type { TaskJob } from './queue.ts';
+import type { RunState, TaskResult } from './state.ts';
 
 /** Runs one attempt from claim to recorded result. */
-export async function executeTask(engine: Engine, job: TaskJob): Promise<void> {
+export async function executeTask(engine: Engine, services: TaskServices, job: TaskJob): Promise<void> {
   const owner = randomUUID();
   const log = logger.child(job);
 
-  const task = await engine.claim(job, owner);
-  if (!task) {
+  const run = await engine.claim(job, owner);
+  const task = run?.tasks.find(({ id }) => id === job.taskId);
+  if (!run || !task) {
     log.debug('Ignored a stale or duplicate job');
     return;
   }
@@ -26,12 +29,25 @@ export async function executeTask(engine: Engine, job: TaskJob): Promise<void> {
   let result: TaskResult;
   try {
     // The race ends the attempt on time even if a handler ignores its signal.
-    const output = await Promise.race([runHandler(task, job.attempt, signal), rejectOnAbort(signal)]);
-    result = { ok: true, output };
+    const { summary, result: value } = await Promise.race([
+      runTask(
+        task,
+        {
+          attempt: job.attempt,
+          data: templateData(run),
+          idempotencyKey: `${job.runId}-${job.taskId}`,
+          signal,
+        },
+        services,
+      ),
+      rejectOnAbort(signal),
+    ]);
+    result = { ok: true, output: summary, result: JSON.stringify(value) };
   } catch (error) {
     result = {
       ok: false,
       error: timeout.aborted ? `Timed out after ${task.timeoutMs} ms` : describeError(error),
+      retryable: !isPermanent(error),
     };
   }
 
@@ -39,7 +55,7 @@ export async function executeTask(engine: Engine, job: TaskJob): Promise<void> {
   const recorded = await recordResult(engine, job, owner, result, leaseLost.signal);
   finished.abort();
   if (!recorded) log.warn('Lost the lease, so the result was dropped');
-  else log.info({ result }, 'Task attempt finished');
+  else log.info({ ok: result.ok }, 'Task attempt finished');
 }
 
 /** Retries until the result is saved. Giving up early would report finished work as failed. */
@@ -89,6 +105,19 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   });
 }
+
+/** Everything a task's placeholders can refer to. */
+function templateData(run: RunState): TemplateData {
+  const finished = run.tasks.filter(({ result }) => typeof result === 'string');
+  return {
+    input: JSON.parse(run.input),
+    tasks: Object.fromEntries(finished.map(({ id, result }) => [id, JSON.parse(result!)])),
+  };
+}
+
+/** Errors raised while connecting arrive wrapped by fetch. */
+const isPermanent = (error: unknown): boolean =>
+  error instanceof PermanentError || (error instanceof Error && error.cause instanceof PermanentError);
 
 /** fetch reports "fetch failed" and hides the useful part in `cause`. */
 function describeError(error: unknown): string {

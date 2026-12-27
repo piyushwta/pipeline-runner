@@ -13,7 +13,16 @@ export interface SimulateConfig {
 
 export interface HttpConfig {
   method: 'GET' | 'POST';
+  /** Text fields may hold placeholders such as {{input.orderId}} or {{tasks.payment.paymentId}}. */
   url: string;
+  /** JSON to send, as text. Empty sends no body. */
+  body: string;
+}
+
+export interface EmailConfig {
+  to: string;
+  subject: string;
+  text: string;
 }
 
 interface TaskBase {
@@ -25,7 +34,11 @@ interface TaskBase {
 }
 
 export type TaskDefinition = TaskBase &
-  ({ type: 'simulate'; config: SimulateConfig } | { type: 'http'; config: HttpConfig });
+  (
+    | { type: 'http'; config: HttpConfig }
+    | { type: 'email'; config: EmailConfig }
+    | { type: 'simulate'; config: SimulateConfig }
+  );
 
 export interface AttemptDto {
   number: number;
@@ -43,7 +56,10 @@ export type TaskRunDto = TaskDefinition & {
   startedAt: string | null;
   finishedAt: string | null;
   error: string | null;
+  /** One line about what the task did. */
   output: string | null;
+  /** What the task returned, as JSON text. Later tasks can use it. */
+  result: string | null;
   attempts: AttemptDto[];
 };
 
@@ -59,12 +75,20 @@ export interface RunSummaryDto {
 
 export interface RunDto extends Omit<RunSummaryDto, 'taskCounts'> {
   pipelineName: string;
+  /** A person's name, or "Webhook". */
+  triggeredBy: string;
+  /** The event data the run was started with, as JSON text. */
+  input: string;
   tasks: TaskRunDto[];
 }
 
 export interface PipelineDto {
   id: string;
   name: string;
+  /** Example event data as JSON text, offered when starting a run by hand. */
+  sampleInput: string;
+  /** POST event data here to start a run from another system. */
+  webhookPath: string;
   tasks: TaskDefinition[];
   createdAt: string;
 }
@@ -81,6 +105,27 @@ export interface PipelineListItemDto {
 export interface RunChangedEvent {
   runId: string;
   pipelineId: string;
+}
+
+export interface UserDto {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'member';
+  workspaceName: string;
+}
+
+export interface SessionDto {
+  user: UserDto | null;
+  /** Whether the demo workspace can be opened without an account. */
+  demo: boolean;
+}
+
+export type MemberDto = Omit<UserDto, 'workspaceName'>;
+
+export interface InviteDto {
+  token: string;
+  expiresAt: string;
 }
 
 export interface ApiError {

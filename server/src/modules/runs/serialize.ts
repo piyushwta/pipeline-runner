@@ -37,6 +37,8 @@ export function toRunDto(run: RunState): RunDto {
     id: run._id,
     pipelineId: run.pipelineId,
     pipelineName: run.pipelineName,
+    triggeredBy: run.triggeredBy,
+    input: run.input,
     status: run.status,
     createdAt: run.createdAt.toISOString(),
     startedAt: iso(run.startedAt),
@@ -48,6 +50,7 @@ export function toRunDto(run: RunState): RunDto {
       finishedAt: iso(task.finishedAt),
       error: task.error ?? null,
       output: task.output ?? null,
+      result: task.result ?? null,
       attempts: task.attempts.map((attempt) => ({
         number: attempt.number,
         startedAt: attempt.startedAt.toISOString(),
