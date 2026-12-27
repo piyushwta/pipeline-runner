@@ -3,6 +3,8 @@ import { currentUser } from '../accounts/session.ts';
 import type { WorkspaceEvent } from './events.ts';
 
 const KEEP_ALIVE_MS = 20_000;
+/** Browsers reconnect by themselves, which checks their login again. */
+const MAX_STREAM_MS = 10 * 60_000;
 
 /** Forwards run changes to the connected browsers of the workspace they belong to. */
 export class EventStream {
@@ -20,7 +22,11 @@ export class EventStream {
     });
     res.write('retry: 2000\n\n');
     this.#clients.set(res, currentUser(res).workspaceId);
-    res.on('close', () => this.#clients.delete(res));
+    const expiry = setTimeout(() => res.end(), MAX_STREAM_MS).unref();
+    res.on('close', () => {
+      clearTimeout(expiry);
+      this.#clients.delete(res);
+    });
   };
 
   broadcast({ workspaceId, runId, pipelineId }: WorkspaceEvent): void {

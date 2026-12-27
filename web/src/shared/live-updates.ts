@@ -44,7 +44,10 @@ export function useLiveUpdates(): boolean {
       stream.addEventListener('error', () => {
         setConnected(false);
         // EventSource retries a dropped connection, but gives up on an HTTP error such as a proxy's 502.
-        if (stream.readyState === EventSource.CLOSED) reconnectTimer = window.setTimeout(connect, RECONNECT_MS);
+        if (stream.readyState !== EventSource.CLOSED) return;
+        reconnectTimer = window.setTimeout(connect, RECONNECT_MS);
+        // It may also have been refused because the login ran out.
+        void client.invalidateQueries({ queryKey: ['session'] });
       });
       stream.addEventListener('run-changed', (message) => {
         const event = JSON.parse(message.data) as RunChangedEvent;

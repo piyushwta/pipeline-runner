@@ -118,7 +118,7 @@ export interface UserDto {
 
 export interface SessionDto {
   user: UserDto | null;
-  /** Address of the demo shop, or null when the demo workspace is turned off. */
+  /** Address of the demo shop. Null for users of other workspaces, or when the demo is turned off. */
   demoShopUrl: string | null;
 }
 

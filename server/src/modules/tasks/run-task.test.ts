@@ -7,7 +7,7 @@ import { runTask, type TaskContext } from './run-task.ts';
 
 const context: TaskContext = {
   attempt: 1,
-  data: { input: { orderId: 'QB/1', total: 499, email: 'asha@example.com' }, tasks: {} },
+  data: { input: { orderId: 'QB/1', total: 499, email: 'asha@example.com', path: '..' }, tasks: {} },
   idempotencyKey: 'run1-pay',
   signal: new AbortController().signal,
 };
@@ -56,9 +56,20 @@ describe('HTTP task', () => {
     expect(error instanceof PermanentError).toBe(permanent);
   });
 
-  it('refuses a huge response', async () => {
+  it('still succeeds when the answer is too big to keep', async () => {
     const { output } = run(http(), new Response('x'.repeat(70_000)));
-    await expect(output).rejects.toThrow('larger than');
+    expect(await output).toMatchObject({ summary: expect.stringMatching(/too much data/), result: null });
+  });
+
+  it('says where a redirect points instead of following it', async () => {
+    const { output } = run(http(), new Response(null, { status: 301, headers: { location: 'https://new.example/' } }));
+    await expect(output).rejects.toThrow('use the final URL: https://new.example/');
+  });
+
+  it('does not let event data climb out of the path', async () => {
+    const { output, requests } = run(http({ url: 'https://pay.example/orders/{{input.path}}/refund' }));
+    await expect(output).rejects.toThrow('cannot be part of a URL');
+    expect(requests).toEqual([]);
   });
 });
 
@@ -71,7 +82,7 @@ describe('email task', () => {
   it('sends the filled-in email', async () => {
     const { output, emails } = run(email('{{input.email}}'));
     await output;
-    expect(emails).toEqual([{ to: 'asha@example.com', subject: 'Order QB/1', text: 'Total 499' }]);
+    expect(emails).toEqual([{ to: 'asha@example.com', subject: 'Order QB/1', text: 'Total 499', idempotencyKey: 'run1-pay' }]);
   });
 
   it('sends to one address only', async () => {

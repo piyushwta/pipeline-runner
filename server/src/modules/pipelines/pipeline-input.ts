@@ -54,8 +54,9 @@ const task = z.discriminatedUnion('type', [
         }),
       body: z
         .string()
+        .trim()
         .max(10_000)
-        .refine((body) => body.trim() === '' || isJson(body), 'The body is not valid JSON')
+        .refine((body) => body === '' || isJson(body), 'The body is not valid JSON')
         .default(''),
     }),
   }),

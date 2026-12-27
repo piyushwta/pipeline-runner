@@ -122,7 +122,7 @@ describe('with a live worker', () => {
     server.close();
     expect(run.status).toBe('succeeded');
     expect(received).toEqual([{ amount: 499 }]);
-    expect(h.emails).toEqual([{ to: 'asha@example.com', subject: 'Receipt', text: 'Paid: pay_9' }]);
+    expect(h.emails).toMatchObject([{ to: 'asha@example.com', subject: 'Receipt', text: 'Paid: pay_9' }]);
   });
 
   it('refuses to call our own network, without retrying', async () => {

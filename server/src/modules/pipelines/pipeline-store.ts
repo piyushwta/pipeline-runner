@@ -4,10 +4,12 @@ import { notFound } from '../../platform/http.ts';
 import type { PipelineInput } from './pipeline-input.ts';
 import { Pipelines, type PipelineRecord } from './pipeline-model.ts';
 
+export const newWebhookToken = (): string => randomBytes(24).toString('base64url');
+
 export async function createPipeline(
   workspaceId: string,
   input: PipelineInput,
-  webhookToken = randomBytes(24).toString('base64url'),
+  webhookToken = newWebhookToken(),
 ): Promise<PipelineRecord> {
   const pipeline = { _id: newId(), workspaceId, webhookToken, createdAt: new Date(), ...input };
   await Pipelines.create(pipeline);

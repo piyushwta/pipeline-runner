@@ -51,7 +51,7 @@ async function callApi(
   { data, idempotencyKey, signal }: TaskContext,
   http: HttpClient,
 ): Promise<TaskOutput> {
-  const url = renderText(urlTemplate, data, encodeURIComponent);
+  const url = renderText(urlTemplate, data, escapeForUrl);
   const response = await http(url, {
     method,
     signal,
@@ -65,9 +65,14 @@ async function callApi(
   });
 
   const text = await readLimited(response.body);
-  const result = parseJson(text);
+  const result = text === null ? null : parseJson(text);
   const summary = `${method} ${url} returned ${response.status}`;
-  if (response.ok) return { summary, result };
+  // The call worked even if its answer is too big to keep. Failing here would misreport it.
+  if (response.ok) return { summary: text === null ? `${summary}, too much data to keep` : summary, result };
+  const location = response.headers.get('location');
+  if (response.status < 400 && location) {
+    throw new PermanentError(`${summary}. Redirects are not followed, so use the final URL: ${location}`);
+  }
 
   const reason = (result as { error?: unknown } | null)?.error;
   const message = typeof reason === 'string' ? `${reason} (${summary})` : summary;
@@ -76,11 +81,17 @@ async function callApi(
   throw mayPass ? new Error(message) : new PermanentError(message);
 }
 
-async function sendEmail(config: EmailConfig, { data }: TaskContext, mailer: Mailer): Promise<TaskOutput> {
+/** ".." would survive encoding and climb out of the path the pipeline's author wrote. */
+function escapeForUrl(value: string): string {
+  if (value === '.' || value === '..') throw new PermanentError(`"${value}" cannot be part of a URL`);
+  return encodeURIComponent(value);
+}
+
+async function sendEmail(config: EmailConfig, { data, idempotencyKey }: TaskContext, mailer: Mailer): Promise<TaskOutput> {
   const to = renderText(config.to, data).trim();
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(to)) throw new PermanentError(`"${to}" is not an email address`);
   const subject = renderText(config.subject, data).replace(/\s+/g, ' ');
-  await mailer.send({ to, subject, text: renderText(config.text, data) });
+  await mailer.send({ to, subject, text: renderText(config.text, data), idempotencyKey });
   return { summary: `Emailed ${to}: ${subject}`, result: { to, subject } };
 }
 
@@ -93,12 +104,13 @@ async function simulate(
   return { summary: `Waited ${durationMs} ms`, result: { durationMs } };
 }
 
-async function readLimited(body: AsyncIterable<Uint8Array> | null): Promise<string> {
+/** Returns null if there is more than we are willing to store. */
+async function readLimited(body: AsyncIterable<Uint8Array> | null): Promise<string | null> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of body ?? []) {
     size += chunk.byteLength;
-    if (size > MAX_RESULT_BYTES) throw new PermanentError(`The response is larger than ${MAX_RESULT_BYTES} bytes`);
+    if (size > MAX_RESULT_BYTES) return null;
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString('utf8');

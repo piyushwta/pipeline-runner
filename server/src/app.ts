@@ -17,6 +17,7 @@ interface AppDeps {
   events: EventStream;
   redis: Redis;
   cookieSecure: boolean;
+  trustedProxies?: number;
   demo?: { userId: string; shopUrl: string } | null;
   onWorkspaceCreated?: (workspaceId: string) => Promise<void>;
   /** Folder with the built web app. Left out in development, where Vite serves it. */
@@ -29,12 +30,14 @@ export function createApp({
   events,
   redis,
   cookieSecure,
+  trustedProxies = 0,
   demo = null,
   onWorkspaceCreated = async () => {},
   webRoot,
 }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', trustedProxies);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {

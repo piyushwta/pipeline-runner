@@ -3,7 +3,7 @@ import { z } from 'zod';
 const env = z
   .object({
     PORT: z.coerce.number().int().default(3000),
-    MONGO_URL: z.string().default('mongodb://localhost:27017/pipelines'),
+    MONGO_URL: z.string().default('mongodb://localhost:27017/pipeline-runner'),
     REDIS_URL: z.string().default('redis://localhost:6379'),
     LOG_LEVEL: z.string().default('info'),
     /** Tasks one worker process runs at the same time. */
@@ -13,6 +13,8 @@ const env = z
     RECONCILE_INTERVAL_MS: z.coerce.number().int().min(100).default(5_000),
     /** Send cookies over HTTPS only. Turn on wherever the app has a real domain. */
     COOKIE_SECURE: z.stringbool().default(false),
+    /** Reverse proxies in front of the API. Needed to see real client addresses. */
+    TRUSTED_PROXIES: z.coerce.number().int().min(0).default(0),
     SMTP_HOST: z.string().default('localhost'),
     SMTP_PORT: z.coerce.number().int().default(1025),
     SMTP_USER: z.string().default(''),
@@ -38,6 +40,7 @@ export const config = {
   leaseMs: env.LEASE_MS,
   reconcileIntervalMs: env.RECONCILE_INTERVAL_MS,
   cookieSecure: env.COOKIE_SECURE,
+  trustedProxies: env.TRUSTED_PROXIES,
   smtp: {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,

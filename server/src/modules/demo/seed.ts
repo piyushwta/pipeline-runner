@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
-import { newId } from '../../platform/db.ts';
-import { Users, Workspaces } from '../accounts/account-models.ts';
+import { Sessions, Users, Workspaces } from '../accounts/account-models.ts';
 import { hashPassword } from '../accounts/password.ts';
-import { createPipeline } from '../pipelines/pipeline-store.ts';
+import { Pipelines } from '../pipelines/pipeline-model.ts';
+import { createPipeline, newWebhookToken } from '../pipelines/pipeline-store.ts';
 import { foodOrderPipeline, newCustomerPipeline } from './demo-pipelines.ts';
 
-const DEMO_EMAIL = 'demo@quickbite.example';
+/** Fixed, so an interrupted first start can be repeated. */
+const DEMO_ID = 'quickbite-demo';
 
 /** Gives a workspace two pipelines that work right away. */
 export async function addDemoPipelines(workspaceId: string, shopUrl: string, webhookToken?: string): Promise<void> {
@@ -15,23 +16,35 @@ export async function addDemoPipelines(workspaceId: string, shopUrl: string, web
 
 /** Creates the QuickBite workspace on first start. Returns the id of its user. */
 export async function seedDemoWorkspace(demo: { shopUrl: string; webhookToken: string }): Promise<string> {
-  const existing = await Users.findOne({ email: DEMO_EMAIL }).lean();
-  if (existing) return existing._id;
+  if (await Users.exists({ _id: DEMO_ID })) {
+    // The shop uses the token from the settings, so follow it if it changed.
+    const name = foodOrderPipeline(demo.shopUrl).name;
+    await Pipelines.updateOne({ workspaceId: DEMO_ID, name }, { webhookToken: demo.webhookToken });
+    return DEMO_ID;
+  }
 
-  const workspaceId = newId();
-  const userId = newId();
-  await Workspaces.create({ _id: workspaceId, name: 'QuickBite', createdAt: new Date() });
-  await addDemoPipelines(workspaceId, demo.shopUrl, demo.webhookToken);
-  // Last, so a crash half way leaves no user and the next start tries again.
+  await Pipelines.deleteMany({ workspaceId: DEMO_ID });
+  await Workspaces.deleteOne({ _id: DEMO_ID });
+  await Workspaces.create({ _id: DEMO_ID, name: 'QuickBite', createdAt: new Date() });
+  await addDemoPipelines(DEMO_ID, demo.shopUrl, demo.webhookToken);
+  // Last, because the user marks the demo as complete.
   await Users.create({
-    _id: userId,
-    workspaceId,
+    _id: DEMO_ID,
+    workspaceId: DEMO_ID,
     role: 'owner',
     name: 'Demo owner',
-    email: DEMO_EMAIL,
+    email: 'demo@quickbite.example',
     // Nobody knows this password. The demo button is the only way in.
     passwordHash: await hashPassword(randomBytes(32).toString('hex')),
     createdAt: new Date(),
   });
-  return userId;
+  return DEMO_ID;
+}
+
+/** Closes a demo left over from earlier. Its webhook token is public knowledge. */
+export async function closeDemoWorkspace(): Promise<void> {
+  await Sessions.deleteMany({ userId: DEMO_ID });
+  for (const { _id } of await Pipelines.find({ workspaceId: DEMO_ID }, { _id: 1 }).lean()) {
+    await Pipelines.updateOne({ _id }, { webhookToken: newWebhookToken() });
+  }
 }

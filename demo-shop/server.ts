@@ -15,6 +15,8 @@ const WEBHOOK_URL = process.env.WEBHOOK_URL ?? 'http://localhost:3000/api/hooks/
 const RUNNER_URL = process.env.RUNNER_URL ?? 'http://localhost:3000';
 const INBOX_URL = process.env.INBOX_URL ?? 'http://localhost:8025';
 const MAX_ORDERS = 100;
+/** Order numbers can repeat after a restart. This keeps their events apart. */
+const STARTED_AT = Date.now();
 
 interface Order {
   id: string;
@@ -52,7 +54,7 @@ const routes: Record<string, Handler> = {
 
     const response = await fetch(WEBHOOK_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'idempotency-key': id },
+      headers: { 'content-type': 'application/json', 'idempotency-key': `${id}-${STARTED_AT}` },
       body: JSON.stringify({
         orderId: id,
         items: [item],

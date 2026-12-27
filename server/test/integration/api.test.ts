@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
@@ -68,9 +69,16 @@ describe('API', () => {
     });
 
     it('limits password guessing', async () => {
-      const guess = () => request(server).post('/api/session').send({ email: 'target@example.com', password: 'x' });
+      const email = `target-${randomUUID()}@example.com`; // Redis outlives the test run
+      const guess = () => request(server).post('/api/session').send({ email, password: 'x' });
       for (let i = 0; i < 10; i++) await guess().expect(401);
       await guess().expect(429);
+    });
+
+    it('does not count successful logins as guesses', async () => {
+      await owner('regular');
+      const { email, password } = person('regular');
+      for (let i = 0; i < 12; i++) await request(server).post('/api/session').send({ email, password }).expect(200);
     });
 
     it('lets an invited person join once, as a member', async () => {
@@ -148,6 +156,7 @@ describe('API', () => {
     expect(run.body).toMatchObject({ triggeredBy: 'Webhook', input: '{"orderId":"order-1"}' });
     await request(server).post('/api/hooks/wrong').send({}).expect(404);
     await request(server).post(pipeline.webhookPath).send([1]).expect(400);
+    await send('x'.repeat(201)).expect(400);
   });
 
   it('explains why a pipeline is invalid', async () => {

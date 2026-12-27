@@ -23,5 +23,10 @@ export function createLoginLimit(redis: Redis) {
       }
       if (attempts > MAX_ATTEMPTS) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes');
     },
+
+    /** Call after a successful login, so that only failures add up. */
+    async clear(key: string): Promise<void> {
+      await redis.del(`login:${key}`).catch(() => {});
+    },
   };
 }

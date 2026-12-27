@@ -40,7 +40,8 @@ export function accountRoutes({ redis, cookieSecure, demo, onWorkspaceCreated }:
     const workspace = user && (await Workspaces.findById(user.workspaceId).lean());
     res.json({
       user: user && workspace ? { ...toMemberDto(user), workspaceName: workspace.name } : null,
-      demoShopUrl: demo?.shopUrl ?? null,
+      // Orders from the shop only ever reach the demo workspace.
+      demoShopUrl: demo && (!user || user._id === demo.userId) ? demo.shopUrl : null,
     });
   }
 
@@ -48,10 +49,12 @@ export function accountRoutes({ redis, cookieSecure, demo, onWorkspaceCreated }:
 
   router.post('/session', async (req, res: Response<SessionDto>) => {
     const { email, password } = parseInput(loginInput, req.body, 'Check your details');
-    await loginLimit.check(`${email}:${req.ip}`);
+    const limitKey = `${email}:${req.ip}`;
+    await loginLimit.check(limitKey);
     const user = await Users.findOne({ email }).lean<UserRecord>();
     const matches = await verifyPassword(password, user?.passwordHash);
     if (!user || !matches) throw new HttpError(401, 'Wrong email or password');
+    await loginLimit.clear(limitKey);
     await startSession(res, user._id, cookieSecure);
     await sendSession(res, user);
   });
@@ -76,9 +79,10 @@ export function accountRoutes({ redis, cookieSecure, demo, onWorkspaceCreated }:
     const passwordHash = await hashPassword(input.password);
 
     let workspaceId: string;
+    let invite: InviteRecord | null = null;
     if ('inviteToken' in input) {
       // Deleting it here means a link works once, even if two people open it together.
-      const invite = await Invites.findOneAndDelete({
+      invite = await Invites.findOneAndDelete({
         _id: hashSecret(input.inviteToken),
         expiresAt: { $gt: new Date() },
       }).lean<InviteRecord>();
@@ -101,7 +105,8 @@ export function accountRoutes({ redis, cookieSecure, demo, onWorkspaceCreated }:
     try {
       await Users.create(user);
     } catch (error) {
-      if (user.role === 'owner') await Workspaces.deleteOne({ _id: workspaceId });
+      if (invite) await Invites.create(invite);
+      else await Workspaces.deleteOne({ _id: workspaceId });
       throw isDuplicateKey(error) ? emailTaken() : error;
     }
     if (user.role === 'owner') await onWorkspaceCreated(workspaceId);

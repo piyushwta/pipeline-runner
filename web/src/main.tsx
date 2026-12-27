@@ -1,4 +1,4 @@
-import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useMatch } from 'react-router';
@@ -15,15 +15,17 @@ import { RequestError } from './shared/request.ts';
 import { Loaded } from './shared/ui.tsx';
 import './styles.css';
 
+/** If the login ran out while the page was open, asks who is logged in, which shows the login form. */
+function checkLogin(error: Error) {
+  const wasLoggedIn = client.getQueryData<SessionDto>(['session'])?.user;
+  if (wasLoggedIn && error instanceof RequestError && error.status === 401) {
+    void client.invalidateQueries({ queryKey: ['session'] });
+  }
+}
+
 const client: QueryClient = new QueryClient({
-  queryCache: new QueryCache({
-    // The login ran out while the page was open: ask who is logged in, which shows the login form.
-    onError: (error) => {
-      if (error instanceof RequestError && error.status === 401) {
-        void client.invalidateQueries({ queryKey: ['session'] });
-      }
-    },
-  }),
+  queryCache: new QueryCache({ onError: checkLogin }),
+  mutationCache: new MutationCache({ onError: checkLogin }),
   // The API may be on localhost, so do not pause requests when the browser says it is offline.
   defaultOptions: { queries: { retry: 1, networkMode: 'always' }, mutations: { networkMode: 'always' } },
 });

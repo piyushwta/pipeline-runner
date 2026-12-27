@@ -10,7 +10,11 @@ export function useStartSession(path: '/session' | '/signup' | '/session/demo') 
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: Record<string, string>) => post<SessionDto>(path, input),
-    onSuccess: (session) => client.setQueryData(['session'], session),
+    onSuccess: (session) => {
+      // An expired login may have left another person's data behind.
+      client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'session' });
+      client.setQueryData(['session'], session);
+    },
   });
 }
 
