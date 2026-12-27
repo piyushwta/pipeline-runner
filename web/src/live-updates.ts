@@ -3,24 +3,28 @@ import { useEffect, useState } from 'react';
 import type { RunChangedEvent } from '../../server/src/contract.ts';
 
 const FLUSH_MS = 100;
+const RECONNECT_MS = 2_000;
 
 /**
- * Refetches whatever the server says has changed. EventSource reconnects by
- * itself, and each (re)connect refetches everything on screen, so changes made
- * while disconnected are not missed.
+ * Refetches whatever the server says has changed. Each (re)connect refetches
+ * everything on screen, so changes made while disconnected are not missed.
+ *
+ * Hidden tabs disconnect. Browsers allow about six HTTP/1.1 connections per
+ * site, so a few background tabs with open streams would block all others.
  */
 export function useLiveUpdates(): boolean {
   const client = useQueryClient();
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    const source = new EventSource('/api/events');
+    let source: EventSource | undefined;
+    let reconnectTimer: number | undefined;
+    let flushTimer: number | undefined;
     // Tasks that finish together send a burst. Collect it into one refetch.
     const changed = new Map<string, RunChangedEvent>();
-    let timer: number | undefined;
 
     function flush() {
-      timer = undefined;
+      flushTimer = undefined;
       void client.invalidateQueries({ queryKey: ['pipelines'] });
       for (const { runId, pipelineId } of changed.values()) {
         void client.invalidateQueries({ queryKey: ['run', runId] });
@@ -29,20 +33,39 @@ export function useLiveUpdates(): boolean {
       changed.clear();
     }
 
-    source.addEventListener('open', () => {
-      setConnected(true);
-      void client.invalidateQueries();
-    });
-    source.addEventListener('error', () => setConnected(false));
-    source.addEventListener('run-changed', (message) => {
-      const event = JSON.parse(message.data) as RunChangedEvent;
-      changed.set(event.runId, event);
-      timer ??= window.setTimeout(flush, FLUSH_MS);
-    });
+    function connect() {
+      disconnect();
+      const stream = new EventSource('/api/events');
+      source = stream;
+      stream.addEventListener('open', () => {
+        setConnected(true);
+        void client.invalidateQueries();
+      });
+      stream.addEventListener('error', () => {
+        setConnected(false);
+        // EventSource retries a dropped connection, but gives up on an HTTP error such as a proxy's 502.
+        if (stream.readyState === EventSource.CLOSED) reconnectTimer = window.setTimeout(connect, RECONNECT_MS);
+      });
+      stream.addEventListener('run-changed', (message) => {
+        const event = JSON.parse(message.data) as RunChangedEvent;
+        changed.set(event.runId, event);
+        flushTimer ??= window.setTimeout(flush, FLUSH_MS);
+      });
+    }
+
+    function disconnect() {
+      window.clearTimeout(reconnectTimer);
+      source?.close();
+    }
+
+    const onVisibilityChange = () => (document.hidden ? disconnect() : connect());
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) connect();
 
     return () => {
-      window.clearTimeout(timer);
-      source.close();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.clearTimeout(flushTimer);
+      disconnect();
     };
   }, [client]);
 

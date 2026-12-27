@@ -9,7 +9,10 @@ import { PipelinePage } from './pages/PipelinePage.tsx';
 import { RunPage } from './pages/RunPage.tsx';
 import './styles.css';
 
-const client = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+// The API may be on localhost, so do not pause requests when the browser says it is offline.
+const client = new QueryClient({
+  defaultOptions: { queries: { retry: 1, networkMode: 'always' }, mutations: { networkMode: 'always' } },
+});
 
 function App() {
   const connected = useLiveUpdates();
