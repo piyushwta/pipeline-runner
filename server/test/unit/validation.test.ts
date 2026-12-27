@@ -57,8 +57,18 @@ describe('pipeline validation', () => {
     ]);
   });
 
-  it('rejects non-http URLs', () => {
-    const http = { ...task('a'), type: 'http', config: { url: 'file:///etc/passwd' } };
-    expect(errorsFor({ name: 'x', tasks: [http] })).toEqual(['Enter a valid http(s) URL']);
+  it.each([
+    ['file:///etc/passwd', 'Enter a valid http(s) URL'],
+    ['not a url', 'Enter a valid http(s) URL'],
+    ['https://user:secret@example.com/', 'Remove the username and password from the URL'],
+  ])('rejects the URL %s', (url, message) => {
+    const http = { ...task('a'), type: 'http', config: { url } };
+    expect(errorsFor({ name: 'x', tasks: [http] })).toEqual([message]);
+  });
+
+  it('caps HTTP timeouts below the limit built into fetch', () => {
+    const http = { ...task('a'), type: 'http', config: { url: 'https://example.com' }, timeoutMs: 600_000 };
+    expect(errorsFor({ name: 'x', tasks: [http] })).toHaveLength(1);
+    expect(errorsFor({ name: 'x', tasks: [{ ...task('a'), timeoutMs: 600_000 }] })).toEqual([]);
   });
 });
