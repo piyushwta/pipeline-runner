@@ -27,7 +27,7 @@ export function PipelineListPage() {
                   <tr>
                     <th>Pipeline</th>
                     <th>Status</th>
-                    <th>Tasks done</th>
+                    <th>Tasks succeeded</th>
                     <th>Last run</th>
                     <th>Duration</th>
                     <th aria-label="Actions" />
