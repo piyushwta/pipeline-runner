@@ -1,9 +1,9 @@
 import { Link, useNavigate, useParams } from 'react-router';
-import type { TaskRunDto } from '../../../server/src/contract.ts';
-import { isActive, useRun, useStartRun } from '../api.ts';
-import { TaskGraph } from '../components/TaskGraph.tsx';
-import { ErrorBox, Loaded, StatusBadge } from '../components/ui.tsx';
-import { formatDateTime, formatDuration, formatTime, useNow } from '../time.ts';
+import type { TaskRunDto } from '../../../../server/src/contract.ts';
+import { formatDateTime, formatDuration, formatTime, useNow } from '../../shared/time.ts';
+import { ErrorBox, JsonBlock, Loaded, StatusBadge } from '../../shared/ui.tsx';
+import { TaskGraph } from '../pipelines/TaskGraph.tsx';
+import { isActive, useRun, useStartRun } from './runs-api.ts';
 
 export function RunPage() {
   const run = useRun(useParams().id!);
@@ -13,7 +13,7 @@ export function RunPage() {
 
   return (
     <Loaded query={run}>
-      {({ pipelineId, pipelineName, status, createdAt, startedAt, finishedAt, tasks }) => (
+      {({ pipelineId, pipelineName, triggeredBy, input, status, createdAt, startedAt, finishedAt, tasks }) => (
         <>
           <Link to={`/pipelines/${pipelineId}`}>← {pipelineName}</Link>
           <div className="page-head">
@@ -22,14 +22,14 @@ export function RunPage() {
             </h1>
             <button
               disabled={start.isPending}
-              onClick={() => start.mutate(pipelineId, { onSuccess: ({ id }) => navigate(`/runs/${id}`) })}
+              onClick={() => start.mutate({ pipelineId, input }, { onSuccess: ({ id }) => navigate(`/runs/${id}`) })}
             >
               Run again
             </button>
           </div>
           {start.error && <ErrorBox error={start.error} />}
           <p className="muted">
-            Queued {formatDateTime(createdAt)} · Duration {formatDuration(startedAt, finishedAt, now)}
+            Started by {triggeredBy} · Queued {formatDateTime(createdAt)} · Duration {formatDuration(startedAt, finishedAt, now)}
           </p>
           <TaskGraph tasks={tasks} />
 
@@ -64,6 +64,9 @@ export function RunPage() {
               </tbody>
             </table>
           </div>
+
+          <h2>Event data</h2>
+          <JsonBlock json={input} />
         </>
       )}
     </Loaded>
@@ -77,6 +80,12 @@ function TaskDetails({ task, now }: { task: TaskRunDto; now: number }) {
       {task.error && <div className={task.status === 'skipped' ? 'muted' : 'error-text'}>{task.error}</div>}
       {task.output && <div className="muted">{task.output}</div>}
       {retryInMs > 0 && <div className="muted">Retrying in {Math.ceil(retryInMs / 1_000)} s</div>}
+      {task.result && (
+        <details>
+          <summary>Result</summary>
+          <JsonBlock json={task.result} />
+        </details>
+      )}
       {task.attempts.length > 1 && (
         <details>
           <summary>All attempts</summary>

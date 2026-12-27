@@ -23,7 +23,9 @@ const env = z
     /** Adds the QuickBite demo workspace, which opens without a password. */
     DEMO_MODE: z.stringbool().default(false),
     DEMO_WEBHOOK_TOKEN: z.string().min(1).default('quickbite-demo-orders'),
+    /** The demo shop as the worker reaches it, and as a browser does. */
     DEMO_SHOP_URL: z.string().default('http://localhost:4000'),
+    DEMO_SHOP_PUBLIC_URL: z.string().default('http://localhost:4000'),
   })
   .parse(process.env);
 
@@ -44,5 +46,11 @@ export const config = {
     from: env.MAIL_FROM,
   },
   allowedPrivateHosts: env.HTTP_ALLOWED_PRIVATE_HOSTS.split(',').map((host) => host.trim()).filter(Boolean),
-  demo: env.DEMO_MODE ? { webhookToken: env.DEMO_WEBHOOK_TOKEN, shopUrl: env.DEMO_SHOP_URL } : null,
+  demo: env.DEMO_MODE
+    ? {
+        webhookToken: env.DEMO_WEBHOOK_TOKEN,
+        shopUrl: env.DEMO_SHOP_URL,
+        publicShopUrl: env.DEMO_SHOP_PUBLIC_URL,
+      }
+    : null,
 };

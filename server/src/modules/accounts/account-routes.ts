@@ -27,12 +27,12 @@ const signupInput = z.union([
 interface AccountDeps {
   redis: Redis;
   cookieSecure: boolean;
-  /** Id of the user behind the "open demo" button, or null to hide it. */
-  demoUserId: string | null;
+  /** The user behind the "open demo" button, or null to hide it. */
+  demo: { userId: string; shopUrl: string } | null;
   onWorkspaceCreated: (workspaceId: string) => Promise<void>;
 }
 
-export function accountRoutes({ redis, cookieSecure, demoUserId, onWorkspaceCreated }: AccountDeps): Router {
+export function accountRoutes({ redis, cookieSecure, demo, onWorkspaceCreated }: AccountDeps): Router {
   const router = Router();
   const loginLimit = createLoginLimit(redis);
 
@@ -40,7 +40,7 @@ export function accountRoutes({ redis, cookieSecure, demoUserId, onWorkspaceCrea
     const workspace = user && (await Workspaces.findById(user.workspaceId).lean());
     res.json({
       user: user && workspace ? { ...toMemberDto(user), workspaceName: workspace.name } : null,
-      demo: demoUserId !== null,
+      demoShopUrl: demo?.shopUrl ?? null,
     });
   }
 
@@ -57,7 +57,7 @@ export function accountRoutes({ redis, cookieSecure, demoUserId, onWorkspaceCrea
   });
 
   router.post('/session/demo', async (_req, res: Response<SessionDto>) => {
-    const user = demoUserId && (await Users.findById(demoUserId).lean<UserRecord>());
+    const user = demo && (await Users.findById(demo.userId).lean<UserRecord>());
     if (!user) throw notFound('Demo');
     await startSession(res, user._id, cookieSecure);
     await sendSession(res, user);

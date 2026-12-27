@@ -1,4 +1,4 @@
-import type { TaskStatus } from '../../../server/src/contract.ts';
+import type { TaskStatus } from '../../../../server/src/contract.ts';
 
 interface GraphTask {
   id: string;
@@ -7,9 +7,9 @@ interface GraphTask {
   status?: TaskStatus;
 }
 
-const WIDTH = 168;
+const WIDTH = 208;
 const HEIGHT = 52;
-const GAP_X = 56;
+const GAP_X = 48;
 const GAP_Y = 16;
 
 /** Puts each task one column after its latest dependency, so tasks sharing a column can overlap. */

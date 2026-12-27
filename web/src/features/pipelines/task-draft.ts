@@ -1,4 +1,4 @@
-import type { TaskDefinition } from '../../server/src/contract.ts';
+import type { TaskDefinition } from '../../../../server/src/contract.ts';
 
 /** A task as the form holds it. Numbers stay strings so a field can be empty while typing. */
 export interface TaskDraft {
@@ -11,6 +11,10 @@ export interface TaskDraft {
   outcome: 'succeed' | 'flaky' | 'fail';
   method: 'GET' | 'POST';
   url: string;
+  body: string;
+  to: string;
+  subject: string;
+  text: string;
   maxAttempts: string;
   timeoutSeconds: string;
 }
@@ -21,24 +25,28 @@ export const newDraft = (): TaskDraft => ({
   key: `draft-${nextKey++}`,
   name: '',
   dependsOn: [],
-  type: 'simulate',
+  type: 'http',
   durationSeconds: '2',
   outcome: 'succeed',
   method: 'GET',
   url: '',
+  body: '',
+  to: '',
+  subject: '',
+  text: '',
   maxAttempts: '1',
   timeoutSeconds: '30',
 });
 
-/** Whether `from` depends on `target`, directly or through other tasks. */
-export function dependsOnTask(tasks: TaskDraft[], from: string, target: string): boolean {
+/** Every task that `from` depends on, directly or through others. */
+export function ancestorsOf(tasks: TaskDraft[], from: string): Set<string> {
   const dependencies = new Map(tasks.map(({ key, dependsOn }) => [key, dependsOn]));
   // Adding to a Set while iterating it also visits the additions, each only once.
   const reached = new Set(dependencies.get(from));
   for (const key of reached) {
     for (const next of dependencies.get(key) ?? []) reached.add(next);
   }
-  return reached.has(target);
+  return reached;
 }
 
 const FAIL_ATTEMPTS = { succeed: 0, flaky: 1, fail: 5 };
@@ -54,18 +62,22 @@ export function toTaskDefinitions(drafts: TaskDraft[]): TaskDefinition[] {
       maxAttempts: Number(draft.maxAttempts),
       timeoutMs: toMs(draft.timeoutSeconds),
     };
-    return draft.type === 'http'
-      ? { ...base, type: 'http', config: { method: draft.method, url: draft.url } }
-      : {
-          ...base,
-          type: 'simulate',
-          config: { durationMs: toMs(draft.durationSeconds), failAttempts: FAIL_ATTEMPTS[draft.outcome] },
-        };
+    const { type, method, url, body, to, subject, text } = draft;
+    switch (type) {
+      case 'http':
+        return { ...base, type, config: { method, url, body: method === 'POST' ? body : '' } };
+      case 'email':
+        return { ...base, type, config: { to, subject, text } };
+      case 'simulate': {
+        const failAttempts = FAIL_ATTEMPTS[draft.outcome];
+        return { ...base, type, config: { durationMs: toMs(draft.durationSeconds), failAttempts } };
+      }
+    }
   });
 }
 
-/** Derives ids such as "unit-tests" from names, numbering repeats. */
-function readableIds(drafts: TaskDraft[]): Map<string, string> {
+/** Derives ids such as "take-payment" from names, numbering repeats. Placeholders use them. */
+export function readableIds(drafts: TaskDraft[]): Map<string, string> {
   const used = new Set<string>();
   return new Map(
     drafts.map(({ key, name }) => {

@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
-import type { PipelineListItemDto } from '../../../server/src/contract.ts';
-import { isActive, usePipelines, useStartRun } from '../api.ts';
-import { ErrorBox, Loaded, StatusBadge } from '../components/ui.tsx';
-import { formatDateTime, formatDuration, useNow } from '../time.ts';
+import type { PipelineListItemDto } from '../../../../server/src/contract.ts';
+import { formatDateTime, formatDuration, useNow } from '../../shared/time.ts';
+import { ErrorBox, Loaded, StatusBadge } from '../../shared/ui.tsx';
+import { isActive, useStartRun } from '../runs/runs-api.ts';
+import { usePipelines } from './pipelines-api.ts';
 
-export function PipelineListPage() {
+export function PipelineListPage({ demoShopUrl }: { demoShopUrl: string | null }) {
   const pipelines = usePipelines();
   const now = useNow(pipelines.data?.some(({ latestRun }) => isActive(latestRun?.status)) ?? false);
 
@@ -16,6 +17,17 @@ export function PipelineListPage() {
           New pipeline
         </Link>
       </div>
+      {demoShopUrl && (
+        <p className="tip">
+          <span>
+            Try it as a customer: place an order on the demo food website, then watch <strong>Food order placed</strong>{' '}
+            run here.
+          </span>
+          <a href={demoShopUrl} target="_blank" rel="noopener">
+            Open the demo shop
+          </a>
+        </p>
+      )}
       <Loaded query={pipelines}>
         {(items) =>
           items.length === 0 ? (
@@ -47,7 +59,7 @@ export function PipelineListPage() {
   );
 }
 
-function PipelineRow({ item: { id, name, taskCount, latestRun }, now }: { item: PipelineListItemDto; now: number }) {
+function PipelineRow({ item: { id, name, taskCount, sampleInput, latestRun }, now }: { item: PipelineListItemDto; now: number }) {
   const start = useStartRun();
   return (
     <tr>
@@ -69,7 +81,12 @@ function PipelineRow({ item: { id, name, taskCount, latestRun }, now }: { item: 
       <td>{latestRun ? formatDateTime(latestRun.createdAt) : '–'}</td>
       <td>{latestRun ? formatDuration(latestRun.startedAt, latestRun.finishedAt, now) : '–'}</td>
       <td className="actions">
-        <button onClick={() => start.mutate(id)} disabled={start.isPending} aria-label={`Run ${name}`}>
+        <button
+          onClick={() => start.mutate({ pipelineId: id, input: sampleInput })}
+          disabled={start.isPending}
+          aria-label={`Run ${name}`}
+          title="Runs with the sample event"
+        >
           Run
         </button>
         {start.error && <ErrorBox error={start.error} />}

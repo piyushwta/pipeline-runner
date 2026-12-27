@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { RunChangedEvent } from '../../server/src/contract.ts';
+import type { RunChangedEvent } from '../../../server/src/contract.ts';
 
 const FLUSH_MS = 100;
 const RECONNECT_MS = 2_000;

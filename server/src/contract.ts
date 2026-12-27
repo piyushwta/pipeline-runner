@@ -97,6 +97,7 @@ export interface PipelineListItemDto {
   id: string;
   name: string;
   taskCount: number;
+  sampleInput: string;
   createdAt: string;
   latestRun: RunSummaryDto | null;
 }
@@ -117,8 +118,8 @@ export interface UserDto {
 
 export interface SessionDto {
   user: UserDto | null;
-  /** Whether the demo workspace can be opened without an account. */
-  demo: boolean;
+  /** Address of the demo shop, or null when the demo workspace is turned off. */
+  demoShopUrl: string | null;
 }
 
 export type MemberDto = Omit<UserDto, 'workspaceName'>;

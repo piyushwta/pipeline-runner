@@ -41,7 +41,7 @@ describe('API', () => {
       let session = await agent.get('/api/session').expect(200);
       expect(session.body).toMatchObject({
         user: { name: 'asha', role: 'owner', workspaceName: 'asha Foods' },
-        demo: false,
+        demoShopUrl: null,
       });
       expect(session.body.user).not.toHaveProperty('passwordHash');
 

@@ -30,7 +30,7 @@ const app = createApp({
   events,
   redis: producer,
   cookieSecure: config.cookieSecure,
-  demoUserId,
+  demo: demo && demoUserId ? { userId: demoUserId, shopUrl: demo.publicShopUrl } : null,
   onWorkspaceCreated: async (workspaceId) => {
     if (demo) await addDemoPipelines(workspaceId, demo.shopUrl);
   },

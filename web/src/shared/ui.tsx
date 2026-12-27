@@ -1,9 +1,18 @@
 import type { ReactNode } from 'react';
 import type { RunStatus, TaskStatus } from '../../../server/src/contract.ts';
-import { RequestError } from '../api.ts';
+import { RequestError } from './request.ts';
 
 export function StatusBadge({ status }: { status: RunStatus | TaskStatus | 'never run' }) {
   return <span className={`badge ${status.replace(' ', '-')}`}>{status}</span>;
+}
+
+/** Shows JSON text with line breaks, or as it is if it cannot be parsed. */
+export function JsonBlock({ json }: { json: string }) {
+  let text = json;
+  try {
+    text = JSON.stringify(JSON.parse(json), null, 2);
+  } catch {}
+  return <pre>{text}</pre>;
 }
 
 export function ErrorBox({ error }: { error: Error }) {

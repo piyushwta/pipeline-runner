@@ -1,15 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useCreatePipeline } from '../api.ts';
-import { TaskGraph } from '../components/TaskGraph.tsx';
-import { ErrorBox } from '../components/ui.tsx';
-import { dependsOnTask, newDraft, toTaskDefinitions, type TaskDraft } from '../task-draft.ts';
+import { ErrorBox } from '../../shared/ui.tsx';
+import { useCreatePipeline } from './pipelines-api.ts';
+import { ancestorsOf, newDraft, readableIds, toTaskDefinitions, type TaskDraft } from './task-draft.ts';
+import { TaskGraph } from './TaskGraph.tsx';
 
 const MAX_TASKS = 50;
 
 export function NewPipelinePage() {
   const [name, setName] = useState('');
   const [tasks, setTasks] = useState<TaskDraft[]>(() => [newDraft()]);
+  const [sampleInput, setSampleInput] = useState('{\n  "email": "asha@example.com"\n}');
   const create = useCreatePipeline();
   const navigate = useNavigate();
 
@@ -26,10 +27,14 @@ export function NewPipelinePage() {
   function submit(event: FormEvent) {
     event.preventDefault();
     create.mutate(
-      { name, tasks: toTaskDefinitions(tasks) },
+      { name, sampleInput, tasks: toTaskDefinitions(tasks) },
       { onSuccess: ({ id }) => navigate(`/pipelines/${id}`) },
     );
   }
+
+  const ids = readableIds(tasks);
+  const ancestors = new Map(tasks.map(({ key }) => [key, ancestorsOf(tasks, key)]));
+  const inputFields = topLevelFields(sampleInput).map((field) => `{{input.${field}}}`);
 
   return (
     <form onSubmit={submit}>
@@ -37,9 +42,13 @@ export function NewPipelinePage() {
       <div className="page-head">
         <h1>New pipeline</h1>
       </div>
-      <label className="pipeline-name">
+      <label className="block">
         Pipeline name
         <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoFocus />
+      </label>
+      <label className="block">
+        Sample event: the data that will arrive when this pipeline starts (JSON)
+        <textarea rows={6} spellCheck={false} value={sampleInput} onChange={(e) => setSampleInput(e.target.value)} />
       </label>
 
       <h2>Tasks</h2>
@@ -49,7 +58,8 @@ export function NewPipelinePage() {
           task={task}
           label={`Task ${index + 1}`}
           others={tasks.filter(({ key }) => key !== task.key)}
-          isBlocked={(other) => dependsOnTask(tasks, other, task.key)}
+          isBlocked={(other) => ancestors.get(other)!.has(task.key)}
+          placeholders={[...inputFields, ...[...ancestors.get(task.key)!].map((key) => `{{tasks.${ids.get(key)}.…}}`)]}
           onChange={(change) => update(task.key, change)}
           onRemove={tasks.length > 1 ? () => remove(task.key) : undefined}
         />
@@ -73,17 +83,28 @@ export function NewPipelinePage() {
   );
 }
 
+/** Suggests placeholders. Typing half-finished JSON is normal, so errors only mean no suggestions. */
+function topLevelFields(json: string): string[] {
+  try {
+    return Object.keys(JSON.parse(json) ?? {});
+  } catch {
+    return [];
+  }
+}
+
 interface TaskFieldsProps {
   task: TaskDraft;
   label: string;
   others: TaskDraft[];
   /** True if depending on this task would create a cycle. */
   isBlocked: (key: string) => boolean;
+  /** What this task's text fields can refer to. */
+  placeholders: string[];
   onChange: (change: Partial<TaskDraft>) => void;
   onRemove?: () => void;
 }
 
-function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: TaskFieldsProps) {
+function TaskFields({ task, label, others, isBlocked, placeholders, onChange, onRemove }: TaskFieldsProps) {
   return (
     <fieldset>
       <legend>{label}</legend>
@@ -95,12 +116,13 @@ function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: Task
         <label>
           Type
           <select value={task.type} onChange={(e) => onChange({ type: e.target.value as TaskDraft['type'] })}>
-            <option value="simulate">Simulated work</option>
-            <option value="http">HTTP request</option>
+            <option value="http">Call an API</option>
+            <option value="email">Send an email</option>
+            <option value="simulate">Wait (for testing)</option>
           </select>
         </label>
 
-        {task.type === 'simulate' ? (
+        {task.type === 'simulate' && (
           <>
             <label>
               Takes (seconds)
@@ -131,7 +153,8 @@ function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: Task
               </select>
             </label>
           </>
-        ) : (
+        )}
+        {task.type === 'http' && (
           <>
             <label>
               Method
@@ -143,6 +166,39 @@ function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: Task
             <label className="wide">
               URL
               <input type="url" value={task.url} onChange={(e) => onChange({ url: e.target.value })} required />
+            </label>
+            {task.method === 'POST' && (
+              <label className="full">
+                Body (JSON)
+                <textarea
+                  rows={4}
+                  spellCheck={false}
+                  placeholder={'{ "orderId": "{{input.orderId}}" }'}
+                  value={task.body}
+                  onChange={(e) => onChange({ body: e.target.value })}
+                />
+              </label>
+            )}
+          </>
+        )}
+        {task.type === 'email' && (
+          <>
+            <label className="wide">
+              To
+              <input
+                placeholder="{{input.email}}"
+                value={task.to}
+                onChange={(e) => onChange({ to: e.target.value })}
+                required
+              />
+            </label>
+            <label className="wide">
+              Subject
+              <input value={task.subject} onChange={(e) => onChange({ subject: e.target.value })} required />
+            </label>
+            <label className="full">
+              Message
+              <textarea rows={4} value={task.text} onChange={(e) => onChange({ text: e.target.value })} required />
             </label>
           </>
         )}
@@ -163,7 +219,7 @@ function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: Task
           <input
             type="number"
             min={0.1}
-            max={task.type === 'http' ? 240 : 600}
+            max={600}
             step="any"
             required
             value={task.timeoutSeconds}
@@ -196,6 +252,14 @@ function TaskFields({ task, label, others, isBlocked, onChange, onRemove }: Task
             );
           })}
         </div>
+      )}
+      {task.type !== 'simulate' && placeholders.length > 0 && (
+        <p className="placeholders">
+          You can use{' '}
+          {placeholders.map((placeholder) => (
+            <code key={placeholder}>{placeholder}</code>
+          ))}
+        </p>
       )}
       {onRemove && (
         <button type="button" className="link" onClick={onRemove}>

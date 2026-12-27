@@ -17,7 +17,7 @@ interface AppDeps {
   events: EventStream;
   redis: Redis;
   cookieSecure: boolean;
-  demoUserId?: string | null;
+  demo?: { userId: string; shopUrl: string } | null;
   onWorkspaceCreated?: (workspaceId: string) => Promise<void>;
   /** Folder with the built web app. Left out in development, where Vite serves it. */
   webRoot?: string;
@@ -29,7 +29,7 @@ export function createApp({
   events,
   redis,
   cookieSecure,
-  demoUserId = null,
+  demo = null,
   onWorkspaceCreated = async () => {},
   webRoot,
 }: AppDeps): Express {
@@ -43,7 +43,7 @@ export function createApp({
   });
 
   // Open to anyone. Each of these checks what it needs itself.
-  app.use('/api', accountRoutes({ redis, cookieSecure, demoUserId, onWorkspaceCreated }), webhookRoutes(engine));
+  app.use('/api', accountRoutes({ redis, cookieSecure, demo, onWorkspaceCreated }), webhookRoutes(engine));
   // Everything below needs a login and only sees the user's own workspace.
   app.use('/api', requireUser);
   app.get('/api/events', events.connect);

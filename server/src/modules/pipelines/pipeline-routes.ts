@@ -30,10 +30,11 @@ export function pipelineRoutes(): Router {
       },
     ]);
     res.json(
-      pipelines.map(({ _id, name, tasks, createdAt, latestRun: [run] }) => ({
+      pipelines.map(({ _id, name, sampleInput, tasks, createdAt, latestRun: [run] }) => ({
         id: _id,
         name,
         taskCount: tasks.length,
+        sampleInput,
         createdAt: createdAt.toISOString(),
         latestRun: run ? toRunSummaryDto(run) : null,
       })),
