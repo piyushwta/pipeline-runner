@@ -1,6 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
-import { logger } from './logger.ts';
+import { logger } from '../../platform/logger.ts';
 
 export const TASK_QUEUE = 'tasks';
 

@@ -1,14 +1,14 @@
 import { fileURLToPath } from 'node:url';
-import { config } from './config.ts';
-import { connectDb, disconnectDb } from './db.ts';
-import { Engine } from './engine/engine.ts';
-import { publishRunChanged, subscribeToRunChanges } from './events.ts';
-import { createApp } from './http/app.ts';
-import { EventStream } from './http/event-stream.ts';
-import { logger } from './logger.ts';
-import { createTaskQueue } from './queue.ts';
-import { createConsumerConnection, createProducerConnection } from './redis.ts';
-import { seedDemoPipelines } from './seed.ts';
+import { config } from './platform/config.ts';
+import { connectDb, disconnectDb } from './platform/db.ts';
+import { Engine } from './modules/runs/engine.ts';
+import { publishRunChanged, subscribeToRunChanges } from './modules/events/events.ts';
+import { createApp } from './app.ts';
+import { EventStream } from './modules/events/event-stream.ts';
+import { logger } from './platform/logger.ts';
+import { createTaskQueue } from './modules/runs/queue.ts';
+import { createConsumerConnection, createProducerConnection } from './platform/redis.ts';
+import { seedDemoPipelines } from './modules/demo/seed.ts';
 
 await connectDb(config.mongoUrl);
 if (config.seedDemo) await seedDemoPipelines();

@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { RunChangedEvent } from '../contract.ts';
-import { newId, Runs, type PipelineRecord } from '../db.ts';
-import { logger } from '../logger.ts';
-import type { TaskQueue } from '../queue.ts';
+import type { RunChangedEvent } from '../../contract.ts';
+import { newId } from '../../platform/db.ts';
+import { logger } from '../../platform/logger.ts';
+import type { PipelineRecord } from '../pipelines/pipeline-model.ts';
+import type { TaskQueue } from './queue.ts';
+import { Runs } from './run-model.ts';
 import {
   claimTask,
   createRun,

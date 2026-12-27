@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskDefinition } from '../../src/contract.ts';
+import type { TaskDefinition } from '../../contract.ts';
 import {
   claimTask,
   createRun,
@@ -7,7 +7,7 @@ import {
   finishTask,
   renewLease,
   type RunState,
-} from '../../src/engine/state.ts';
+} from './state.ts';
 
 const LEASE_MS = 1_000;
 const at = (ms: number) => new Date(1_000_000 + ms);

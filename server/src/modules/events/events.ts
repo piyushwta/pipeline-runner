@@ -1,5 +1,5 @@
 import type { Redis } from 'ioredis';
-import type { RunChangedEvent } from './contract.ts';
+import type { RunChangedEvent } from '../../contract.ts';
 
 const CHANNEL = 'run-changed';
 

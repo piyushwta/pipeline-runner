@@ -8,7 +8,7 @@
  *      │           └──retry───┘
  *      └──> skipped  (something it depends on failed or was skipped)
  */
-import type { RunStatus, TaskDefinition, TaskStatus } from '../contract.ts';
+import type { RunStatus, TaskDefinition, TaskStatus } from '../../contract.ts';
 
 export interface Attempt {
   number: number;

@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { executeTask } from '../../src/engine/executor.ts';
+import { executeTask } from '../../src/modules/runs/executor.ts';
 import { createHarness, LEASE_MS, simulate, statusesOf, taskOf, type Harness } from './harness.ts';
 
 const RECONCILE = { requeueAfterMs: 0 };

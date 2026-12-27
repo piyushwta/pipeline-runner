@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pipelineInput } from '../../src/validation.ts';
+import { pipelineInput } from './pipeline-input.ts';
 
 const task = (id: string, dependsOn: string[] = []) => ({
   id,

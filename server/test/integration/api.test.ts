@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RunDto } from '../../src/contract.ts';
-import { createApp } from '../../src/http/app.ts';
-import { EventStream } from '../../src/http/event-stream.ts';
+import { createApp } from '../../src/app.ts';
+import { EventStream } from '../../src/modules/events/event-stream.ts';
 import { createHarness, simulate, type Harness } from './harness.ts';
 
 describe('API', () => {

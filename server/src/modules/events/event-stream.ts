@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { RunChangedEvent } from '../contract.ts';
+import type { RunChangedEvent } from '../../contract.ts';
 
 const KEEP_ALIVE_MS = 20_000;
 

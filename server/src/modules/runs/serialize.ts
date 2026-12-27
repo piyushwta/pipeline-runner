@@ -1,12 +1,16 @@
-import type { PipelineDto, RunDto, RunSummaryDto, TaskStatus } from './contract.ts';
-import type { PipelineRecord } from './db.ts';
-import type { RunState } from './engine/state.ts';
+import type { RunDto, RunSummaryDto, TaskStatus } from '../../contract.ts';
+import type { RunState } from './state.ts';
 
 const iso = (date: Date | null | undefined): string | null => date?.toISOString() ?? null;
 
-export function toPipelineDto({ _id, name, tasks, createdAt }: PipelineRecord): PipelineDto {
-  return { id: _id, name, tasks, createdAt: createdAt.toISOString() };
-}
+export const SUMMARY_FIELDS = {
+  pipelineId: 1,
+  status: 1,
+  createdAt: 1,
+  startedAt: 1,
+  finishedAt: 1,
+  'tasks.status': 1,
+} as const;
 
 /** The part of a run that list views need, so they can skip loading the rest. */
 export type RunSummaryRecord = Pick<

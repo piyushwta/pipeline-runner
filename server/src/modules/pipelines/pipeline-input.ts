@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { findCycle } from './engine/graph.ts';
+import { findCycle } from './graph.ts';
 
 export const MAX_TASKS = 50;
 

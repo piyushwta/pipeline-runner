@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { RunChangedEvent } from '../../src/contract.ts';
-import { connectDb, newId, Pipelines, Runs, type PipelineRecord } from '../../src/db.ts';
-import { Engine } from '../../src/engine/engine.ts';
-import { executeTask } from '../../src/engine/executor.ts';
-import type { RunState } from '../../src/engine/state.ts';
-import { createTaskQueue, createTaskWorker, type TaskQueue } from '../../src/queue.ts';
-import { createConsumerConnection, createProducerConnection } from '../../src/redis.ts';
-import { pipelineInput } from '../../src/validation.ts';
+import { pipelineInput } from '../../src/modules/pipelines/pipeline-input.ts';
+import { Pipelines, type PipelineRecord } from '../../src/modules/pipelines/pipeline-model.ts';
+import { Engine } from '../../src/modules/runs/engine.ts';
+import { executeTask } from '../../src/modules/runs/executor.ts';
+import { createTaskQueue, createTaskWorker, type TaskQueue } from '../../src/modules/runs/queue.ts';
+import { Runs } from '../../src/modules/runs/run-model.ts';
+import type { RunState } from '../../src/modules/runs/state.ts';
+import { connectDb, newId } from '../../src/platform/db.ts';
+import { createConsumerConnection, createProducerConnection } from '../../src/platform/redis.ts';
 
 const MONGO_URL = process.env.TEST_MONGO_URL ?? 'mongodb://localhost:27017';
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6379';

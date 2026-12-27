@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { TaskDefinition } from '../contract.ts';
+import type { TaskDefinition } from '../../contract.ts';
 
 /**
  * Does the work of one attempt. Throws on failure, otherwise returns a short

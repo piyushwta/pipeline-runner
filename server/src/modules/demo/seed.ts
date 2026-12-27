@@ -1,5 +1,6 @@
-import { newId, Pipelines } from './db.ts';
-import { pipelineInput } from './validation.ts';
+import { newId } from '../../platform/db.ts';
+import { pipelineInput } from '../pipelines/pipeline-input.ts';
+import { Pipelines } from '../pipelines/pipeline-model.ts';
 
 const simulate = (id: string, name: string, dependsOn: string[], durationMs: number, extra: object = {}) => {
   const { failAttempts = 0, ...rest } = extra as { failAttempts?: number };

@@ -1,11 +1,11 @@
-import { config } from './config.ts';
-import { connectDb, disconnectDb } from './db.ts';
-import { Engine } from './engine/engine.ts';
-import { executeTask } from './engine/executor.ts';
-import { publishRunChanged } from './events.ts';
-import { logger } from './logger.ts';
-import { createTaskQueue, createTaskWorker } from './queue.ts';
-import { createConsumerConnection, createProducerConnection } from './redis.ts';
+import { config } from './platform/config.ts';
+import { connectDb, disconnectDb } from './platform/db.ts';
+import { Engine } from './modules/runs/engine.ts';
+import { executeTask } from './modules/runs/executor.ts';
+import { publishRunChanged } from './modules/events/events.ts';
+import { logger } from './platform/logger.ts';
+import { createTaskQueue, createTaskWorker } from './modules/runs/queue.ts';
+import { createConsumerConnection, createProducerConnection } from './platform/redis.ts';
 
 await connectDb(config.mongoUrl);
 const producer = await createProducerConnection(config.redisUrl);

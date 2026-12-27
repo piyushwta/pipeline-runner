@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { logger } from '../logger.ts';
-import type { TaskJob } from '../queue.ts';
+import { logger } from '../../platform/logger.ts';
+import type { TaskJob } from './queue.ts';
 import type { Engine } from './engine.ts';
-import { runHandler } from './handlers.ts';
+import { runHandler } from '../tasks/handlers.ts';
 import type { TaskResult } from './state.ts';
 
 /** Runs one attempt from claim to recorded result. */
