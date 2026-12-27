@@ -1,0 +1,9 @@
+# Only the databases, reachable from the host. For running the app with npm.
+name: pipeline-runner-dev
+services:
+  mongo:
+    image: mongo:7
+    ports: ['27017:27017']
+  redis:
+    image: redis:7-alpine
+    ports: ['6379:6379']

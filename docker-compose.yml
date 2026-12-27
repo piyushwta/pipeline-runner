@@ -1,0 +1,61 @@
+services:
+  api:
+    build: { context: ., target: runtime }
+    image: pipeline-runner
+    init: true
+    environment: &env
+      MONGO_URL: mongodb://mongo:27017/pipelines
+      REDIS_URL: redis://redis:6379
+      SEED_DEMO: 'true'
+    ports: ['${PORT:-3000}:3000']
+    depends_on: &stores
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/api/health']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  worker:
+    image: pipeline-runner
+    init: true
+    command: ['node', 'server/src/worker.ts']
+    environment: *env
+    # Waiting for the API also means the shared image has been built.
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    volumes: ['mongo-data:/data/db']
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Redis has no volume on purpose: the queue is rebuilt from MongoDB.
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--save', '', '--maxmemory-policy', 'noeviction']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # docker compose run --rm test
+  test:
+    profiles: [test]
+    build: { context: ., target: dev }
+    command: ['npm', 'test']
+    environment:
+      TEST_MONGO_URL: mongodb://mongo:27017
+      TEST_REDIS_URL: redis://redis:6379
+    depends_on: *stores
+
+volumes:
+  mongo-data:
